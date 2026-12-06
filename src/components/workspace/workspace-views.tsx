@@ -10,10 +10,11 @@ import {
   CheckCircle2,
   Download,
   FileCheck2,
+  LogIn,
+  LogOut,
   Plus,
   RotateCcw,
   Search,
-  ShieldCheck,
   Users,
   Wrench,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import type {
   OrganisationWorkspace,
   PropertyRecord,
 } from "@/types/workspace";
+import type { SessionUser } from "@/lib/local-auth";
 import { Avatar, StatusPill } from "./ui-primitives";
 
 export function PropertiesView({
@@ -750,14 +752,23 @@ export function AnalyticsView({
 
 export function SettingsView({
   workspace,
+  activeUser,
+  isAuthenticated,
   onUpdateSettings,
   onResetDemo,
+  onSignOut,
+  onDeleteAccount,
 }: {
   workspace: OrganisationWorkspace;
+  activeUser: SessionUser;
+  isAuthenticated: boolean;
   onUpdateSettings: (next: EscalationSettings) => void;
   onResetDemo: () => void;
+  onSignOut: () => void;
+  onDeleteAccount: () => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
 
   function toggle(key: keyof EscalationSettings) {
     onUpdateSettings({ ...workspace.settings, [key]: !workspace.settings[key] });
@@ -765,6 +776,65 @@ export function SettingsView({
 
   return (
     <div className="settings-grid">
+      <section className="panel detail-panel">
+        <div className="panel-kicker">Authentication &amp; access</div>
+        <div className="session-summary-card">
+          <span className="user-avatar">{activeUser.initials}</span>
+          <div className="session-summary-copy">
+            <strong>
+              {activeUser.name}{" "}
+              <span className={`role-chip role-${activeUser.role}`}>{activeUser.role}</span>
+            </strong>
+            <small>
+              {activeUser.email} · {isAuthenticated ? "Authenticated session active" : "Preview mode (not signed in)"}
+            </small>
+          </div>
+        </div>
+        <div className="settings-actions">
+          <Link href="/login" className="button button-secondary button-small">
+            <LogIn size={15} /> {isAuthenticated ? "Switch test user" : "Sign in"}
+          </Link>
+          <Link href="/register" className="button button-secondary button-small">
+            <Users size={15} /> Create account
+          </Link>
+          {isAuthenticated && (
+            <button type="button" className="button button-secondary button-small" onClick={onSignOut}>
+              <LogOut size={15} /> Sign out
+            </button>
+          )}
+          {isAuthenticated && !activeUser.isTestAccount && !confirmDeleteAccount && (
+            <button
+              type="button"
+              className="button button-secondary button-small"
+              onClick={() => setConfirmDeleteAccount(true)}
+            >
+              Delete my account
+            </button>
+          )}
+          {isAuthenticated && !activeUser.isTestAccount && confirmDeleteAccount && (
+            <>
+              <button
+                type="button"
+                className="button button-primary button-small"
+                onClick={() => {
+                  setConfirmDeleteAccount(false);
+                  onDeleteAccount();
+                }}
+              >
+                <Check size={15} /> Confirm account deletion
+              </button>
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                onClick={() => setConfirmDeleteAccount(false)}
+              >
+                Cancel
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
       <section className="panel detail-panel">
         <div className="panel-kicker">Organisation &amp; jurisdiction</div>
         <h2>{workspace.name}</h2>
@@ -821,12 +891,6 @@ export function SettingsView({
         </div>
 
         <div className="settings-actions">
-          <Link href="/login" className="button button-secondary button-small">
-            <ShieldCheck size={15} /> Cloud workspace sign-in
-          </Link>
-          <Link href="/register" className="button button-secondary button-small">
-            <Users size={15} /> Create cloud organisation
-          </Link>
           {!confirmReset ? (
             <button
               type="button"

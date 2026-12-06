@@ -14,7 +14,7 @@ export function AccountActions({ connected }: { connected: boolean }) {
     try {
       const res = await fetch("/api/account", { method: "POST" });
       if (!res.ok) throw new Error("Unable to sign out.");
-      router.push("/login");
+      router.push("/login?signedOut=1");
       router.refresh();
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Unable to sign out.");
@@ -30,7 +30,7 @@ export function AccountActions({ connected }: { connected: boolean }) {
       const res = await fetch("/api/account", { method: "DELETE" });
       const payload = (await res.json()) as { error?: string; message?: string };
       if (!res.ok) throw new Error(payload.error || "Unable to remove workspace data.");
-      router.push("/login");
+      router.push("/login?deleted=1");
       router.refresh();
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Unable to remove workspace data.");

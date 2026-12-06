@@ -20,6 +20,18 @@ import {
   propertySchema,
   uuidSchema,
 } from "../src/lib/validation.ts";
+import {
+  authenticateLocalUser,
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  deleteLocalUser,
+  getLocalTestPersonas,
+  hashPassword,
+  registerLocalUser,
+  signSessionToken,
+  verifyPassword,
+  verifySessionToken,
+} from "../src/lib/local-auth.ts";
 
 describe("File Upload & Filename Security", () => {
   it("strips path traversal segments, null bytes, and Unicode bidi overrides", () => {
@@ -210,5 +222,73 @@ describe("Pagination Bounds & Input Validation Schemas", () => {
       }).success,
       true
     );
+  });
+});
+
+describe("Authentication, Password Hashing & Session Integrity", () => {
+  it("hashes and verifies passwords with scrypt and rejects incorrect passwords", async () => {
+    const hash = await hashPassword("Sup3rS3cure!Pass");
+    assert.ok(hash.includes(":"));
+    assert.equal(await verifyPassword("Sup3rS3cure!Pass", hash), true);
+    assert.equal(await verifyPassword("WrongPassword", hash), false);
+  });
+
+  it("signs session tokens, rejects tampered signatures, and rejects expired tokens", () => {
+    const persona = getLocalTestPersonas()[0];
+    const token = signSessionToken(persona, 60_000);
+    const verified = verifySessionToken(token);
+    assert.equal(verified?.email, persona.email);
+
+    const [payload, sig] = token.split(".");
+    const tampered = `${payload}.${sig.slice(0, -2)}XX`;
+    assert.equal(verifySessionToken(tampered), null);
+
+    const expiredToken = signSessionToken(persona, -1000);
+    assert.equal(verifySessionToken(expiredToken), null);
+  });
+
+  it("registers, authenticates, blocks duplicate emails, and deletes local accounts", async () => {
+    const testEmail = `qa-${crypto.randomUUID().slice(0, 8)}@northstar.example`;
+    const reg = await registerLocalUser({
+      name: "QA Reviewer",
+      org: "QA Holdings",
+      email: testEmail,
+      password: "ValidPassword123!",
+      role: "manager",
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+
+    assert.equal(reg.user.role, "manager");
+    assert.equal(reg.user.initials, "QR");
+
+    const dup = await registerLocalUser({
+      name: "QA Duplicate",
+      org: "QA Holdings",
+      email: testEmail,
+      password: "ValidPassword123!",
+    });
+    assert.equal(dup.ok, false);
+
+    const authed = await authenticateLocalUser(testEmail, "ValidPassword123!");
+    assert.equal(authed?.id, reg.user.id);
+    assert.equal(await authenticateLocalUser(testEmail, "WrongPassword!"), null);
+
+    const cookie = buildSessionCookieHeader(reg.user);
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=None/);
+    assert.match(cookie, /Secure/);
+    assert.match(cookie, /Partitioned/);
+
+    const cleared = buildClearSessionCookieHeader();
+    assert.match(cleared, /Max-Age=0/);
+
+    assert.equal(deleteLocalUser(reg.user.id), true);
+    assert.equal(await authenticateLocalUser(testEmail, "ValidPassword123!"), null);
+  });
+
+  it("exposes all 5 RBAC test personas across owner, admin, manager, member, and viewer roles", () => {
+    const roles = new Set(getLocalTestPersonas().map((p) => p.role));
+    assert.deepEqual([...roles].sort(), ["admin", "manager", "member", "owner", "viewer"]);
   });
 });

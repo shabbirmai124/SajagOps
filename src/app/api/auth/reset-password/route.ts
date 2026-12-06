@@ -15,9 +15,6 @@ const resetSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    if (!isSupabaseConfigured()) {
-      return NextResponse.json({ error: "Workspace authentication is not configured." }, { status: 503 });
-    }
     if (!verifySameOrigin(request)) {
       return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
     }
@@ -42,12 +39,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Please enter a valid work email address." }, { status: 400 });
     }
 
-    const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
-    const proto = request.headers.get("x-forwarded-proto") || "https";
-    const redirectTo = host ? `${proto}://${host}/login` : undefined;
+    if (isSupabaseConfigured()) {
+      const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+      const proto = request.headers.get("x-forwarded-proto") || "https";
+      const redirectTo = host ? `${proto}://${host}/login` : undefined;
 
-    const supabase = await createClient();
-    await supabase.auth.resetPasswordForEmail(parsed.data.email, redirectTo ? { redirectTo } : undefined);
+      const supabase = await createClient();
+      await supabase.auth.resetPasswordForEmail(parsed.data.email, redirectTo ? { redirectTo } : undefined);
+    }
 
     // Always return a uniform neutral response to prevent account enumeration
     return NextResponse.json({

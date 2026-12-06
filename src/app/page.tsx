@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowDown,
@@ -23,6 +25,8 @@ import {
   FolderOpen,
   LayoutDashboard,
   LifeBuoy,
+  LogIn,
+  LogOut,
   MapPin,
   Menu,
   MoreHorizontal,
@@ -32,6 +36,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Upload,
+  UserCheck,
   UserPlus,
   Users,
   Wrench,
@@ -50,6 +55,7 @@ import type {
   PropertyRecord,
   WorkspaceSection,
 } from "@/types/workspace";
+import type { SessionUser } from "@/lib/local-auth";
 import { chartSeriesByPeriod, initialWorkspaces } from "@/lib/workspace-data";
 import { sanitizeCsvCell, sanitizeFilename } from "@/lib/safe-input";
 import { Avatar, IconButton, StatusPill, downloadFile } from "@/components/workspace/ui-primitives";
@@ -107,14 +113,24 @@ export default function Home() {
   const [showAddAction, setShowAddAction] = useState(false);
   const [showCreatePack, setShowCreatePack] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [authSession, setAuthSession] = useState<{
+    authenticated: boolean;
+    mode: "supabase" | "local";
+    user: SessionUser | null;
+    testPersonas: SessionUser[];
+  } | null>(null);
+  const [switchingPersonaId, setSwitchingPersonaId] = useState<string | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
+    let baseList = initialWorkspaces;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as OrganisationWorkspace[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const hydrated = parsed.map((ws) => {
+          baseList = parsed.map((ws) => {
             const seedWs = initialWorkspaces.find((s) => s.id === ws.id);
             return {
               ...ws,
@@ -128,19 +144,110 @@ export default function Home() {
               }),
             };
           });
-          setWorkspaces(hydrated);
-          setActiveOrgId(hydrated[0].id);
+          setWorkspaces(baseList);
+          setActiveOrgId(baseList[0].id);
         }
       }
     } catch {
       /* Ignore invalid local data and retain seed fixtures. */
     }
+
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            authenticated: boolean;
+            mode: "supabase" | "local";
+            user: SessionUser | null;
+            testPersonas: SessionUser[];
+          } | null
+        ) => {
+          if (!data) return;
+          setAuthSession(data);
+          if (data.authenticated && data.user) {
+            const signedUser = data.user;
+            const matched = baseList.find((w) => w.id === signedUser.organisationId);
+            if (matched) {
+              setActiveOrgId(matched.id);
+            } else if (signedUser.organisationId && signedUser.organisationName) {
+              const newWorkspace: OrganisationWorkspace = {
+                id: signedUser.organisationId,
+                name: signedUser.organisationName,
+                shortCode: signedUser.organisationName.trim()[0]?.toUpperCase() || "O",
+                planLabel: "Enterprise workspace",
+                jurisdiction: signedUser.jurisdiction || "England",
+                properties: [
+                  {
+                    id: `PROP-${Date.now().toString().slice(-3)}`,
+                    name: `${signedUser.organisationName} Primary Site`,
+                    type: "Commercial office",
+                    address: "Site address configured in Settings",
+                    region: "United Kingdom",
+                    jurisdiction: signedUser.jurisdiction || "England",
+                    systemsCount: 0,
+                  },
+                ],
+                assets: [],
+                contractors: [],
+                obligations: [],
+                evidence: [],
+                actions: [],
+                packs: [],
+                auditLog: [
+                  {
+                    id: `AUD-${Date.now().toString().slice(-5)}`,
+                    timestamp: "Just now",
+                    actor: signedUser.name,
+                    action: "Created organisation workspace",
+                    target: signedUser.organisationName,
+                  },
+                ],
+                settings: {
+                  remind30Days: true,
+                  remind7Days: true,
+                  escalateOverdue: true,
+                  requireHumanReview: true,
+                },
+              };
+              setWorkspaces((prev) =>
+                prev.some((w) => w.id === newWorkspace.id) ? prev : [newWorkspace, ...prev]
+              );
+              setActiveOrgId(newWorkspace.id);
+            }
+          }
+        }
+      )
+      .catch(() => {
+        /* Keep guest preview mode when session check cannot complete. */
+      });
   }, []);
 
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === activeOrgId) || workspaces[0],
     [workspaces, activeOrgId]
   );
+
+  const isAuthenticated = Boolean(authSession?.authenticated && authSession.user);
+  const activeUser: SessionUser = useMemo(
+    () =>
+      authSession?.user || {
+        id: "preview-owner",
+        name: "Md Shabbir Mia",
+        email: "shabbirmia520@gmail.com",
+        initials: "MS",
+        role: "owner",
+        title: "Portfolio Owner",
+        organisationId: activeWorkspace.id,
+        organisationName: activeWorkspace.name,
+        jurisdiction: activeWorkspace.jurisdiction,
+        isTestAccount: false,
+      },
+    [authSession, activeWorkspace.id, activeWorkspace.name, activeWorkspace.jurisdiction]
+  );
+
+  const canManageRecords = ["owner", "admin", "manager"].includes(activeUser.role);
+  const canContributeEvidence = ["owner", "admin", "manager", "member"].includes(activeUser.role);
 
   function commitWorkspaces(updater: (prev: OrganisationWorkspace[]) => OrganisationWorkspace[]) {
     setWorkspaces((prev) => {
@@ -171,11 +278,93 @@ export default function Home() {
     window.setTimeout(() => setToast(""), 3200);
   }
 
+  function requireManagementRole(actionLabel: string): boolean {
+    if (!canManageRecords) {
+      notify(
+        `Role "${activeUser.role}" cannot ${actionLabel}. Switch to Owner, Admin, or Manager to continue.`
+      );
+      return false;
+    }
+    return true;
+  }
+
+  function requireContributorRole(actionLabel: string): boolean {
+    if (!canContributeEvidence) {
+      notify(
+        `Read-only "viewer" role cannot ${actionLabel}. Switch to Member, Manager, Admin, or Owner to continue.`
+      );
+      return false;
+    }
+    return true;
+  }
+
+  async function handleSignOut() {
+    setShowUserMenu(false);
+    try {
+      await fetch("/api/account", { method: "POST" });
+    } catch {
+      /* Continue redirect even if network fails */
+    }
+    updateActiveWorkspace((ws) => appendAudit(ws, "Signed out", activeUser.email));
+    setAuthSession((prev) => (prev ? { ...prev, authenticated: false, user: null } : null));
+    router.push("/login?signedOut=1");
+    router.refresh();
+  }
+
+  async function handleDeleteRegisteredAccount() {
+    setShowUserMenu(false);
+    try {
+      const res = await fetch("/api/account", { method: "DELETE" });
+      if (!res.ok) {
+        const err = (await res.json()) as { error?: string };
+        notify(err.error || "Unable to remove account.");
+        return;
+      }
+      setAuthSession((prev) => (prev ? { ...prev, authenticated: false, user: null } : null));
+      router.push("/login?deleted=1");
+      router.refresh();
+    } catch {
+      notify("Unable to remove account right now.");
+    }
+  }
+
+  async function handleQuickSwitchPersona(persona: SessionUser) {
+    setSwitchingPersonaId(persona.id);
+    try {
+      const res = await fetch("/api/auth/demo-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ personaId: persona.id }),
+      });
+      const payload = (await res.json()) as { error?: string; user?: SessionUser };
+      if (!res.ok || !payload.user) {
+        notify(payload.error || "Unable to switch user.");
+        return;
+      }
+      const nextUser = payload.user;
+      setAuthSession((prev) =>
+        prev
+          ? { ...prev, authenticated: true, user: nextUser }
+          : { authenticated: true, mode: "local", user: nextUser, testPersonas: [] }
+      );
+      if (workspaces.some((w) => w.id === nextUser.organisationId)) {
+        setActiveOrgId(nextUser.organisationId);
+      }
+      setPortfolioPropertyFilter("All");
+      setShowUserMenu(false);
+      notify(`Signed in as ${nextUser.name} (${nextUser.role}).`);
+    } catch {
+      notify("Unable to switch test user right now.");
+    } finally {
+      setSwitchingPersonaId(null);
+    }
+  }
+
   function appendAudit(ws: OrganisationWorkspace, action: string, target: string): OrganisationWorkspace {
     const entry = {
       id: `AUD-${Date.now().toString().slice(-5)}`,
       timestamp: "Just now",
-      actor: "Md Shabbir Mia",
+      actor: activeUser.name,
       action,
       target,
     };
@@ -243,6 +432,7 @@ export default function Home() {
     contractor: string;
     obligationRef?: string;
   }) {
+    if (!requireContributorRole("upload evidence")) return;
     const property = activeWorkspace.properties.find((p) => p.id === payload.propertyId);
     const safeName = sanitizeFilename(payload.file.name);
     const ext = safeName.split(".").pop()?.toUpperCase() || "FILE";
@@ -283,6 +473,7 @@ export default function Home() {
   }
 
   function handleAcceptEvidence(id: string, note: string) {
+    if (!requireManagementRole("approve evidence")) return;
     updateActiveWorkspace((ws) => {
       const target = ws.evidence.find((e) => e.id === id);
       const nextEvidence = ws.evidence.map((e) =>
@@ -291,7 +482,7 @@ export default function Home() {
               ...e,
               status: "Accepted as evidence" as const,
               reviewerNote: note,
-              reviewedBy: "Md Shabbir Mia",
+              reviewedBy: activeUser.name,
               reviewedAt: "Just now",
             }
           : e
@@ -313,6 +504,7 @@ export default function Home() {
   }
 
   function handleRejectEvidence(id: string, note: string) {
+    if (!requireManagementRole("reject evidence")) return;
     updateActiveWorkspace((ws) => {
       const target = ws.evidence.find((e) => e.id === id);
       return appendAudit(
@@ -324,7 +516,7 @@ export default function Home() {
                   ...e,
                   status: "Rejected" as const,
                   reviewerNote: note,
-                  reviewedBy: "Md Shabbir Mia",
+                  reviewedBy: activeUser.name,
                   reviewedAt: "Just now",
                 }
               : e
@@ -339,6 +531,7 @@ export default function Home() {
   }
 
   function handleCreateActionFromEvidence(item: EvidenceItem, findingText: string) {
+    if (!requireContributorRole("raise corrective actions")) return;
     const newId = `ACT-${100 + activeWorkspace.actions.length}`;
     updateActiveWorkspace((ws) =>
       appendAudit(
@@ -370,6 +563,7 @@ export default function Home() {
   }
 
   function handleAddProperty(p: Omit<PropertyRecord, "id">) {
+    if (!requireManagementRole("add properties")) return;
     const newId = `PROP-${100 + activeWorkspace.properties.length}`;
     updateActiveWorkspace((ws) =>
       appendAudit({ ...ws, properties: [{ id: newId, ...p }, ...ws.properties] }, "Added property", `${newId} · ${p.name}`)
@@ -379,6 +573,7 @@ export default function Home() {
   }
 
   function handleAddAsset(asset: Omit<AssetRecord, "id">) {
+    if (!requireManagementRole("register assets")) return;
     const newId = `AST-${200 + activeWorkspace.assets.length}`;
     updateActiveWorkspace((ws) =>
       appendAudit({ ...ws, assets: [{ id: newId, ...asset }, ...ws.assets] }, "Registered asset", `${asset.identifier} · ${asset.name}`)
@@ -387,6 +582,7 @@ export default function Home() {
   }
 
   function handleAddContractor(c: Omit<ContractorRecord, "id" | "initials" | "color">) {
+    if (!requireManagementRole("add contractors")) return;
     const words = c.name.trim().split(/\s+/);
     const initials = words.slice(0, 2).map((w) => w[0]?.toUpperCase() || "").join("") || "CT";
     const colors: ("violet" | "blue" | "orange")[] = ["violet", "blue", "orange"];
@@ -405,6 +601,7 @@ export default function Home() {
   }
 
   function handleToggleContractorCredentials(id: string) {
+    if (!requireManagementRole("update contractor credentials")) return;
     updateActiveWorkspace((ws) => {
       const target = ws.contractors.find((c) => c.id === id);
       const nextStatus = target?.credentialsStatus === "Reviewed" ? "Review due" : "Reviewed";
@@ -427,6 +624,7 @@ export default function Home() {
     contractor: string;
     dueDate: string;
   }) {
+    if (!requireManagementRole("configure maintenance obligations")) return;
     const prop = activeWorkspace.properties.find((p) => p.id === o.propertyId);
     const contractor = activeWorkspace.contractors.find((c) => c.name === o.contractor);
     const newId = `WO-${1850 + activeWorkspace.obligations.length}`;
@@ -463,6 +661,7 @@ export default function Home() {
   }
 
   function handleMarkObligationCompleted(id: string) {
+    if (!requireManagementRole("mark obligations completed")) return;
     updateActiveWorkspace((ws) =>
       appendAudit(
         {
@@ -486,6 +685,7 @@ export default function Home() {
     priority: ActionPriority;
     targetDate: string;
   }) {
+    if (!requireContributorRole("create corrective actions")) return;
     const prop = activeWorkspace.properties.find((p) => p.id === a.propertyId);
     const newId = `ACT-${100 + activeWorkspace.actions.length}`;
     updateActiveWorkspace((ws) =>
@@ -516,6 +716,7 @@ export default function Home() {
   }
 
   function handleUpdateAction(id: string, status: ActionStatus, verificationNote: string) {
+    if (!requireContributorRole("update corrective actions")) return;
     updateActiveWorkspace((ws) =>
       appendAudit(
         {
@@ -531,6 +732,7 @@ export default function Home() {
   }
 
   function handleCreatePack(packData: Omit<EvidencePack, "id" | "createdAt" | "manifestHash">) {
+    if (!requireManagementRole("generate evidence packs")) return;
     const newId = `PCK-${Date.now().toString().slice(-6)}`;
     const newPack: EvidencePack = {
       ...packData,
@@ -591,6 +793,7 @@ export default function Home() {
   }
 
   function handleUpdateSettings(nextSettings: EscalationSettings) {
+    if (!requireManagementRole("update workspace settings")) return;
     updateActiveWorkspace((ws) => appendAudit({ ...ws, settings: nextSettings }, "Updated workspace rules", "Escalation & review controls"));
     notify("Workspace assurance rules saved.");
   }
@@ -668,8 +871,12 @@ export default function Home() {
       return (
         <SettingsView
           workspace={activeWorkspace}
+          activeUser={activeUser}
+          isAuthenticated={isAuthenticated}
           onUpdateSettings={handleUpdateSettings}
           onResetDemo={handleResetDemo}
+          onSignOut={handleSignOut}
+          onDeleteAccount={handleDeleteRegisteredAccount}
         />
       );
     }
@@ -1261,12 +1468,14 @@ export default function Home() {
             <LifeBuoy size={16} /> Assurance guide <ArrowUpRight size={14} />
           </button>
           <div className="profile-row">
-            <span className="user-avatar">MS</span>
+            <span className="user-avatar">{activeUser.initials}</span>
             <span className="profile-copy">
-              <strong>Md Shabbir Mia</strong>
-              <small title="shabbirmia520@gmail.com">shabbirmia520@gmail.com</small>
+              <strong>{activeUser.name}</strong>
+              <small title={`${activeUser.email} (${activeUser.role})`}>
+                {isAuthenticated ? `${activeUser.role} · ${activeUser.email}` : activeUser.email}
+              </small>
             </span>
-            <IconButton label="Workspace settings" onClick={() => setSection("Settings")}>
+            <IconButton label="Account & session menu" onClick={() => setShowUserMenu(!showUserMenu)}>
               <MoreHorizontal size={18} className="muted-icon" />
             </IconButton>
           </div>
@@ -1325,9 +1534,97 @@ export default function Home() {
                 </div>
               )}
             </div>
-            <span className="user-avatar top-user" title="Md Shabbir Mia (shabbirmia520@gmail.com)">
-              MS
-            </span>
+            <div className="user-menu-wrap">
+              <button
+                type="button"
+                className="user-menu-trigger"
+                aria-expanded={showUserMenu}
+                aria-label="Open account menu"
+                onClick={() => {
+                  setShowUserMenu(!showUserMenu);
+                  setShowNotifications(false);
+                }}
+              >
+                <span className="user-avatar top-user">{activeUser.initials}</span>
+                <span className="user-trigger-meta">
+                  <strong>{activeUser.name}</strong>
+                  <small>{isAuthenticated ? activeUser.role : "Preview"}</small>
+                </span>
+                <ChevronDown size={14} className="muted-icon" />
+              </button>
+
+              {showUserMenu && (
+                <div className="user-popover">
+                  <div className="user-popover-head">
+                    <span className="user-avatar">{activeUser.initials}</span>
+                    <div>
+                      <strong>
+                        {activeUser.name}{" "}
+                        <span className={`role-chip role-${activeUser.role}`}>{activeUser.role}</span>
+                      </strong>
+                      <small>{activeUser.email}</small>
+                      <small className="user-status-line">
+                        <UserCheck size={12} />{" "}
+                        {isAuthenticated ? `Signed in · ${activeUser.organisationName}` : "Preview mode (not signed in)"}
+                      </small>
+                    </div>
+                  </div>
+
+                  {authSession?.mode === "local" && authSession.testPersonas.length > 0 && (
+                    <div className="user-popover-section">
+                      <span className="user-popover-label">Switch test user (RBAC)</span>
+                      <div className="user-switch-list">
+                        {authSession.testPersonas.map((persona) => {
+                          const isCurrent = isAuthenticated && activeUser.id === persona.id;
+                          return (
+                            <button
+                              key={persona.id}
+                              type="button"
+                              className={`user-switch-item ${isCurrent ? "user-switch-active" : ""}`}
+                              disabled={Boolean(switchingPersonaId)}
+                              onClick={() => handleQuickSwitchPersona(persona)}
+                            >
+                              <span className="user-avatar small-user-avatar">{persona.initials}</span>
+                              <span>
+                                <b>{persona.name}</b>
+                                <small>
+                                  {persona.role} · {persona.organisationName}
+                                </small>
+                              </span>
+                              {isCurrent && <Check size={14} />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="user-popover-actions">
+                    <Link href="/login" className="user-menu-action" onClick={() => setShowUserMenu(false)}>
+                      <LogIn size={14} /> Sign in / User directory
+                    </Link>
+                    <Link href="/register" className="user-menu-action" onClick={() => setShowUserMenu(false)}>
+                      <UserPlus size={14} /> Create account
+                    </Link>
+                    <button
+                      type="button"
+                      className="user-menu-action"
+                      onClick={() => {
+                        setSection("Settings");
+                        setShowUserMenu(false);
+                      }}
+                    >
+                      <Settings2 size={14} /> Account &amp; settings
+                    </button>
+                    {isAuthenticated && (
+                      <button type="button" className="user-menu-action user-menu-signout" onClick={handleSignOut}>
+                        <LogOut size={14} /> Sign out
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 

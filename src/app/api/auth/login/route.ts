@@ -8,6 +8,11 @@ import {
   safeErrorResponse,
   verifySameOrigin,
 } from "@/lib/security";
+import {
+  authenticateLocalUser,
+  buildSessionCookieHeader,
+  findLocalTestPersona,
+} from "@/lib/local-auth";
 
 const loginSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -16,9 +21,6 @@ const loginSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    if (!isSupabaseConfigured()) {
-      return NextResponse.json({ error: "Workspace authentication is not configured." }, { status: 503 });
-    }
     if (!verifySameOrigin(request)) {
       return NextResponse.json({ error: "Invalid request origin" }, { status: 403 });
     }
@@ -42,13 +44,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Please enter a valid email and password." }, { status: 400 });
     }
 
-    const supabase = await createClient();
-    const { error } = await supabase.auth.signInWithPassword(parsed.data);
-    if (error) {
-      return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+    if (isSupabaseConfigured()) {
+      const supabase = await createClient();
+      const { error } = await supabase.auth.signInWithPassword(parsed.data);
+      if (error) {
+        return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+      }
+      return NextResponse.json({ ok: true });
     }
 
-    return NextResponse.json({ ok: true });
+    const user = await authenticateLocalUser(parsed.data.email, parsed.data.password);
+    if (!user) {
+      const isSandboxPersona = Boolean(findLocalTestPersona(parsed.data.email));
+      const message = isSandboxPersona
+        ? "Built-in test personas use passwordless one-click sign-in on the right panel, or register a new password-protected account."
+        : "Invalid email or password.";
+      return NextResponse.json({ error: message }, { status: 401 });
+    }
+
+    const response = NextResponse.json(
+      { ok: true, user },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+    response.headers.append("Set-Cookie", buildSessionCookieHeader(user));
+    return response;
   } catch (e) {
     return safeErrorResponse(e, "Unable to sign in right now.");
   }

@@ -129,6 +129,7 @@ Every file in the workspace and its exact role is documented below.
 | `src/lib/workspace-data.ts` | Multi-organisation illustrative dataset (`Northstar Properties` and `Meridian Logistics Group`) with sites, fire equipment assets, contractors, obligations, sample evidence records with SHA-256 digests and page-referenced extracted fields, corrective actions, frozen packs, audit logs, and chart series (`Last 7 months`, `Last 30 days`). |
 | `src/lib/safe-input.ts` | Browser-and-server shared security helpers: `sanitizeFilename` (strips traversal segments, leading dots, null bytes, and Unicode bidi controls), `validateEvidenceFileContent` (magic-byte + extension matching + CSV active-markup block), `sanitizeCsvCell` (neutralizes spreadsheet formula injection), and `isSafeHttpUrl` (enforces `http:`/`https:` protocol). |
 | `src/lib/request-guards.ts` | Web-standard request protections: `getClientIp` (IP format validation), sliding-window `checkRateLimit`, `verifySameOrigin` CSRF origin/host checker, and `parsePaginationParams` (clamped `limit`/`offset` query bounds). |
+| `src/lib/local-auth.ts` | Local sandbox authentication service using Node `crypto.scrypt` password hashing, HMAC-SHA256 signed `HttpOnly; SameSite=None; Secure; Partitioned` session cookies, account lifecycle helpers, and 5 RBAC test personas (`owner`, `admin`, `manager`, `member`, `viewer`) for zero-config auth testing. |
 | `src/lib/security.ts` | Server-side security barrel exporting shared input/request guards plus `isSupabaseConfigured`, `safeErrorResponse` (opaque correlation IDs), and `resolveOrganisationMembership` (explicit `x-organisation-id` multi-tenant membership verifier). |
 | `src/lib/validation.ts` | Central Zod schemas: `uuidSchema`, `propertySchema`, `contractorSchema`, `assetSchema`, `obligationSchema`, `obligationUpdateSchema`, `evidenceReviewSchema`, `actionSchema`, and `actionUpdateSchema`. |
 | `src/lib/supabase/client.ts` | Browser Supabase client factory (`createBrowserClient`) reading `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. |
@@ -184,10 +185,12 @@ Every mutating API route checks `isSupabaseConfigured()`, verifies same-origin r
 | Route File | HTTP Methods | Function & Security Controls |
 |---|---|---|
 | `src/app/api/health/route.ts` | `GET` | Lightweight health probe returning `{ ok: true, service: "sajagops" }` with `Cache-Control: no-store` and zero leaked environment details. |
-| `src/app/api/auth/login/route.ts` | `POST` | Rate-limited (`5 req/min/IP`) email/password sign-in via Supabase Auth with generic invalid-credential responses. |
-| `src/app/api/auth/register/route.ts` | `POST` | Rate-limited (`5 req/min/IP`) user registration + atomic `create_organisation` RPC provisioning the creator as `owner`. |
-| `src/app/api/auth/reset-password/route.ts` | `POST` | Rate-limited (`3 req/hr/IP`) password reset email trigger returning uniform neutral responses to prevent account enumeration. |
-| `src/app/api/account/route.ts` | `POST`, `DELETE` | `POST` terminates the active session; `DELETE` (`3 req/hr/IP`) removes all workspace `memberships` for the authenticated user and signs out. |
+| `src/app/api/auth/session/route.ts` | `GET` | Returns active session state (`authenticated`, `mode: "supabase" \| "local"`, `user`, and local sandbox `testPersonas`) with `Cache-Control: no-store`. |
+| `src/app/api/auth/login/route.ts` | `POST` | Rate-limited (`5 req/min/IP`) email/password sign-in via Supabase Auth or local `scrypt` verification with signed `HttpOnly` session cookie. |
+| `src/app/api/auth/demo-login/route.ts` | `POST` | Local-sandbox-only (`403` when Supabase is configured) one-click sign-in across the 5 RBAC test user personas (`owner`, `admin`, `manager`, `member`, `viewer`). |
+| `src/app/api/auth/register/route.ts` | `POST` | Rate-limited (`5 req/min/IP`) user registration + atomic `create_organisation` RPC (Supabase) or local account + workspace provisioning. |
+| `src/app/api/auth/reset-password/route.ts` | `POST` | Rate-limited (`3 req/hr/IP`) password reset request returning uniform neutral responses to prevent account enumeration. |
+| `src/app/api/account/route.ts` | `POST`, `DELETE` | `POST` terminates the active session and clears auth cookies; `DELETE` (`3 req/hr/IP`) removes workspace access / registered user data and signs out. |
 | `src/app/api/properties/route.ts` | `GET`, `POST` | Org-scoped paginated property listing (`GET`) and creation (`POST`, `owner`/`admin`/`manager`) with audit logging. |
 | `src/app/api/assets/route.ts` | `GET`, `POST` | Org-scoped paginated asset listing (`GET`) and registration (`POST`) after verifying the target `property_id` belongs to the caller's organisation. |
 | `src/app/api/contractors/route.ts` | `GET`, `POST` | Org-scoped paginated contractor listing (`GET`) and creation (`POST`, `owner`/`admin`/`manager`) with audit logging. |
@@ -203,7 +206,7 @@ Every mutating API route checks `isSupabaseConfigured()`, verifies same-origin r
 
 | File | Role & Implementation Details |
 |---|---|
-| `tests/security.test.ts` | Automated `node --test` suite validating filename path/bidi sanitization, magic-byte file spoofing rejection (PDF/PNG/JPEG/Office/CSV XSS), CSV RFC 4180 quoting and formula injection neutralization, safe URL checks, same-origin CSRF enforcement, IP normalization, sliding-window rate-limit blocking and route prefix isolation, `parsePaginationParams` clamping, and Zod schema constraints. |
+| `tests/security.test.ts` | Automated `node --test` suite validating filename path/bidi sanitization, magic-byte file spoofing rejection (PDF/PNG/JPEG/Office/CSV XSS), CSV RFC 4180 quoting and formula injection neutralization, safe URL checks, same-origin CSRF enforcement, IP normalization, sliding-window rate-limit blocking and route prefix isolation, `parsePaginationParams` clamping, Zod schema constraints, `scrypt` password verification, HMAC session token tamper/expiry detection, and RBAC test user coverage. |
 | `.github/workflows/ci.yml` | GitHub Actions pipeline executing `npm install`, `npm run lint`, `npm test`, `npm run build`, and `npm run typecheck` on pushes and pull requests. |
 
 ---
