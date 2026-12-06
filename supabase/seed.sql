@@ -1,0 +1,4 @@
+-- Optional local-only fixtures. Use a dedicated local Supabase instance.
+-- Do not seed real customer records or apply demo data to production.
+-- Create a user in Supabase Auth first, then call public.create_organisation('Demo Property Group')
+-- while authenticated. Seed properties and obligations under the returned organisation ID.
