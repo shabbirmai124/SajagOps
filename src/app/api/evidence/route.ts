@@ -5,6 +5,7 @@ import {
   checkRateLimit,
   getClientIp,
   isSupabaseConfigured,
+  parsePaginationParams,
   resolveOrganisationMembership,
   safeErrorResponse,
   sanitizeFilename,
@@ -41,14 +42,26 @@ export async function GET(request: Request) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
+    const membership = await resolveOrganisationMembership(
+      supabase,
+      user.id,
+      request.headers.get("x-organisation-id")
+    );
+    if (!membership) {
+      return NextResponse.json({ error: "No organisation membership" }, { status: 403 });
+    }
+
+    const { limit, offset } = parsePaginationParams(request);
     const { data, error } = await supabase
       .from("evidence")
       .select(
         "id,property_id,obligation_id,contractor_id,original_filename,mime_type,byte_size,sha256,status,received_at,reviewed_at,properties(name),contractors(name)"
       )
-      .order("received_at", { ascending: false });
+      .eq("organisation_id", membership.organisation_id)
+      .order("received_at", { ascending: false })
+      .range(offset, offset + limit - 1);
     if (error) throw error;
-    return NextResponse.json({ data });
+    return NextResponse.json({ data, pagination: { limit, offset } });
   } catch (e) {
     return safeErrorResponse(e, "Unable to load evidence records.");
   }

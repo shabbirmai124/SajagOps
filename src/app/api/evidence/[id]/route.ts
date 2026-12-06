@@ -4,11 +4,86 @@ import { evidenceReviewSchema, uuidSchema } from "@/lib/validation";
 import {
   checkRateLimit,
   getClientIp,
+  isSafeHttpUrl,
   isSupabaseConfigured,
   resolveOrganisationMembership,
   safeErrorResponse,
   verifySameOrigin,
 } from "@/lib/security";
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    if (!isSupabaseConfigured()) {
+      return NextResponse.json({ error: "Workspace backend is not configured." }, { status: 503 });
+    }
+    const rl = checkRateLimit(`evidence:get-one:${getClientIp(request)}`, 60, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many requests. Please try again shortly." },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+      );
+    }
+
+    const { id } = await context.params;
+    if (!uuidSchema.safeParse(id).success) {
+      return NextResponse.json({ error: "Invalid evidence identifier" }, { status: 400 });
+    }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+
+    const membership = await resolveOrganisationMembership(
+      supabase,
+      user.id,
+      request.headers.get("x-organisation-id")
+    );
+    if (!membership) {
+      return NextResponse.json({ error: "No organisation membership" }, { status: 403 });
+    }
+
+    const { data, error } = await supabase
+      .from("evidence")
+      .select(
+        "id,property_id,obligation_id,contractor_id,original_filename,storage_path,mime_type,byte_size,sha256,status,received_at,reviewed_by,reviewed_at"
+      )
+      .eq("id", id)
+      .eq("organisation_id", membership.organisation_id)
+      .single();
+
+    if (error || !data) {
+      return NextResponse.json({ error: "Evidence record not found" }, { status: 404 });
+    }
+
+    const { data: signedData } = await supabase.storage
+      .from("evidence")
+      .createSignedUrl(data.storage_path, 60);
+
+    const signedUrl =
+      signedData?.signedUrl && isSafeHttpUrl(signedData.signedUrl) ? signedData.signedUrl : null;
+
+    const safeRecord = {
+      id: data.id,
+      property_id: data.property_id,
+      obligation_id: data.obligation_id,
+      contractor_id: data.contractor_id,
+      original_filename: data.original_filename,
+      mime_type: data.mime_type,
+      byte_size: data.byte_size,
+      sha256: data.sha256,
+      status: data.status,
+      received_at: data.received_at,
+      reviewed_by: data.reviewed_by,
+      reviewed_at: data.reviewed_at,
+    };
+
+    return NextResponse.json({ data: safeRecord, signedUrl });
+  } catch (e) {
+    return safeErrorResponse(e, "Unable to load evidence record.");
+  }
+}
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {

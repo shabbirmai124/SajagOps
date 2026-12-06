@@ -6,7 +6,7 @@ export {
   sanitizeFilename,
   validateEvidenceFileContent,
 } from "./safe-input";
-export { checkRateLimit, getClientIp, verifySameOrigin } from "./request-guards";
+export { checkRateLimit, getClientIp, parsePaginationParams, verifySameOrigin } from "./request-guards";
 
 const uuidCheck = z.string().uuid();
 

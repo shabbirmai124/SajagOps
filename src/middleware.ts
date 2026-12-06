@@ -18,5 +18,6 @@ export const config = {
     "/settings/:path*",
     "/login",
     "/register",
+    "/reset-password",
   ],
 };

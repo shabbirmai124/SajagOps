@@ -5,6 +5,7 @@ import {
   checkRateLimit,
   getClientIp,
   isSupabaseConfigured,
+  parsePaginationParams,
   resolveOrganisationMembership,
   safeErrorResponse,
   verifySameOrigin,
@@ -29,12 +30,24 @@ export async function GET(request: Request) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
+    const membership = await resolveOrganisationMembership(
+      supabase,
+      user.id,
+      request.headers.get("x-organisation-id")
+    );
+    if (!membership) {
+      return NextResponse.json({ error: "No organisation membership" }, { status: 403 });
+    }
+
+    const { limit, offset } = parsePaginationParams(request);
     const { data, error } = await supabase
       .from("obligations")
       .select("id,property_id,asset_id,contractor_id,title,interval_label,due_date,status,created_at")
-      .order("due_date");
+      .eq("organisation_id", membership.organisation_id)
+      .order("due_date")
+      .range(offset, offset + limit - 1);
     if (error) throw error;
-    return NextResponse.json({ data });
+    return NextResponse.json({ data, pagination: { limit, offset } });
   } catch (e) {
     return safeErrorResponse(e, "Unable to load obligations.");
   }
@@ -197,6 +210,14 @@ export async function PATCH(request: Request) {
       .select("id,property_id,title,due_date,status,updated_at")
       .single();
     if (error || !data) return NextResponse.json({ error: "Obligation not found" }, { status: 404 });
+
+    await supabase.from("audit_logs").insert({
+      organisation_id: membership.organisation_id,
+      actor_id: user.id,
+      action: `obligation.${parsed.data.status}`,
+      entity_type: "obligation",
+      entity_id: data.id,
+    });
 
     return NextResponse.json({ data });
   } catch (e) {

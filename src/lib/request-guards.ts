@@ -41,3 +41,20 @@ export function verifySameOrigin(request: Request): boolean {
     return false;
   }
 }
+
+export function parsePaginationParams(
+  request: Request,
+  maxLimit = 100,
+  defaultLimit = 50
+): { limit: number; offset: number } {
+  try {
+    const url = new URL(request.url);
+    const rawLimit = Number.parseInt(url.searchParams.get("limit") || "", 10);
+    const rawOffset = Number.parseInt(url.searchParams.get("offset") || "", 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, maxLimit) : defaultLimit;
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.min(rawOffset, 100_000) : 0;
+    return { limit, offset };
+  } catch {
+    return { limit: defaultLimit, offset: 0 };
+  }
+}

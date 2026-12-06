@@ -5,6 +5,7 @@ import {
   checkRateLimit,
   getClientIp,
   isSupabaseConfigured,
+  parsePaginationParams,
   resolveOrganisationMembership,
   safeErrorResponse,
   verifySameOrigin,
@@ -29,12 +30,24 @@ export async function GET(request: Request) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
+    const membership = await resolveOrganisationMembership(
+      supabase,
+      user.id,
+      request.headers.get("x-organisation-id")
+    );
+    if (!membership) {
+      return NextResponse.json({ error: "No organisation membership" }, { status: 403 });
+    }
+
+    const { limit, offset } = parsePaginationParams(request);
     const { data, error } = await supabase
       .from("assets")
       .select("id,property_id,name,category,asset_identifier,manufacturer,model,created_at")
-      .order("name");
+      .eq("organisation_id", membership.organisation_id)
+      .order("name")
+      .range(offset, offset + limit - 1);
     if (error) throw error;
-    return NextResponse.json({ data });
+    return NextResponse.json({ data, pagination: { limit, offset } });
   } catch (e) {
     return safeErrorResponse(e, "Unable to load assets.");
   }

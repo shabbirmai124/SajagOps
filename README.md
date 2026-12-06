@@ -109,12 +109,13 @@ Every file in the workspace and its exact role is documented below.
 
 | File | Role & Implementation Details |
 |---|---|
-| `package.json` | Defines npm scripts (`dev` bound to `0.0.0.0:3000`, `build`, `start`, `lint`) and pins runtime (`next`, `react`, `react-dom`, `@supabase/ssr`, `@supabase/supabase-js`, `lucide-react`, `zod`) and dev dependencies (`typescript`, `eslint`, `eslint-config-next`, `@types/*`). |
-| `next.config.ts` | Configures `output: "standalone"`, disables `X-Powered-By`, and attaches global security response headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`). Leaves framing unrestricted for preview iframe compatibility. |
-| `tsconfig.json` | Strict TypeScript configuration (`"strict": true`, `@/*` -> `./src/*` path alias, ES2017 target, bundler module resolution). |
+| `package.json` | Defines npm scripts (`dev` bound to `0.0.0.0:3000`, `build`, `start`, `lint`, `typecheck`, `test`) and pins runtime (`next`, `react`, `react-dom`, `@supabase/ssr`, `@supabase/supabase-js`, `lucide-react`, `zod`) and dev dependencies (`typescript`, `eslint`, `eslint-config-next`, `@types/*`). |
+| `next.config.ts` | Configures `output: "standalone"`, disables `X-Powered-By` and dev indicators overlay, and attaches global security response headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`). Leaves framing unrestricted for preview iframe compatibility. |
+| `tsconfig.json` | Strict TypeScript configuration (`"strict": true`, `"allowImportingTsExtensions": true`, `@/*` -> `./src/*` path alias, ES2017 target, bundler module resolution). |
 | `eslint.config.mjs` | ESLint v9 flat config extending `next/core-web-vitals` and `next/typescript`, ignoring `.next/**`, `node_modules/**`, and `next-env.d.ts`. |
 | `.env.example` | Declares required public Supabase environment variables (`NEXT_PUBLIC_SUPABASE_URL=`, `NEXT_PUBLIC_SUPABASE_ANON_KEY=`) with empty placeholder values and zero secrets. |
 | `.gitignore` | Excludes `/node_modules`, `/.next/`, `/out/`, `.env`, `.env.*` (except `!.env.example`), OS metadata, and TypeScript build info. |
+| `public/.well-known/security.txt` | RFC 9116 security vulnerability disclosure policy listing security contact (`shabbirmia520@gmail.com`) and policy validity dates. |
 | `README.md` | Complete product, architecture, security, setup, and file-by-file documentation with 10 visual architecture assets. |
 | `LICENSE` | Repository open-source license file. |
 
@@ -127,12 +128,12 @@ Every file in the workspace and its exact role is documented below.
 | `src/types/workspace.ts` | Canonical TypeScript domain model defining `OrganisationWorkspace`, `PropertyRecord`, `AssetRecord`, `ContractorRecord`, `ObligationItem`, `EvidenceItem`, `ExtractedField`, `CorrectiveAction`, `EvidencePack`, `AuditEvent`, `EscalationSettings`, and `WorkspaceSection`. |
 | `src/lib/workspace-data.ts` | Multi-organisation illustrative dataset (`Northstar Properties` and `Meridian Logistics Group`) with sites, fire equipment assets, contractors, obligations, sample evidence records with SHA-256 digests and page-referenced extracted fields, corrective actions, frozen packs, audit logs, and chart series (`Last 7 months`, `Last 30 days`). |
 | `src/lib/safe-input.ts` | Browser-and-server shared security helpers: `sanitizeFilename` (strips traversal segments, leading dots, null bytes, and Unicode bidi controls), `validateEvidenceFileContent` (magic-byte + extension matching + CSV active-markup block), `sanitizeCsvCell` (neutralizes spreadsheet formula injection), and `isSafeHttpUrl` (enforces `http:`/`https:` protocol). |
-| `src/lib/request-guards.ts` | Web-standard request protections: `getClientIp` (IP format validation), sliding-window `checkRateLimit`, and `verifySameOrigin` CSRF origin/host checker. |
+| `src/lib/request-guards.ts` | Web-standard request protections: `getClientIp` (IP format validation), sliding-window `checkRateLimit`, `verifySameOrigin` CSRF origin/host checker, and `parsePaginationParams` (clamped `limit`/`offset` query bounds). |
 | `src/lib/security.ts` | Server-side security barrel exporting shared input/request guards plus `isSupabaseConfigured`, `safeErrorResponse` (opaque correlation IDs), and `resolveOrganisationMembership` (explicit `x-organisation-id` multi-tenant membership verifier). |
 | `src/lib/validation.ts` | Central Zod schemas: `uuidSchema`, `propertySchema`, `contractorSchema`, `assetSchema`, `obligationSchema`, `obligationUpdateSchema`, `evidenceReviewSchema`, `actionSchema`, and `actionUpdateSchema`. |
 | `src/lib/supabase/client.ts` | Browser Supabase client factory (`createBrowserClient`) reading `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. |
 | `src/lib/supabase/server.ts` | Cookie-backed Next.js server Supabase client (`createServerClient`) with typed `CookieOptions` for Server Components and API Route Handlers. |
-| `src/proxy.ts` | Supabase session refresh and route-protection guard redirecting unauthenticated requests on protected prefixes (`/dashboard`, `/properties`, `/assets`, `/contractors`, `/obligations`, `/evidence`, `/actions`, `/reports`, `/settings`) to `/login` when Supabase is configured. |
+| `src/proxy.ts` | Supabase session refresh and route-protection guard redirecting unauthenticated requests on protected prefixes (`/dashboard`, `/properties`, `/assets`, `/contractors`, `/obligations`, `/evidence`, `/actions`, `/reports`, `/settings`) to `/login`, and redirecting authenticated users away from `/login`, `/register`, and `/reset-password`. |
 | `src/middleware.ts` | Next.js 15 Edge Middleware entry point delegating matched dashboard and auth routes directly to `proxy()` from `@/proxy`. |
 
 ---
@@ -150,6 +151,9 @@ Every file in the workspace and its exact role is documented below.
 | `src/app/login/page.tsx` | Rate-limited sign-in page posting credentials to `/api/auth/login` with link to password reset and account creation. |
 | `src/app/register/page.tsx` | Organisation workspace sign-up flow posting to `/api/auth/register` with 10-character minimum password policy and email confirmation handling. |
 | `src/app/reset-password/page.tsx` | Password reset request flow posting to `/api/auth/reset-password` with uniform anti-enumeration messaging. |
+| `src/app/error.tsx` | Global Next.js error boundary catching unexpected runtime errors cleanly with retry and home recovery actions and zero stack-trace exposure. |
+| `src/app/not-found.tsx` | Branded 404 recovery page guiding users safely back to the workspace or sign-in portal. |
+| `src/app/robots.ts` | Search-engine crawler rules (`robots.txt`) disallowing indexing of `/api/` and authenticated dashboard route prefixes. |
 
 ---
 
@@ -184,13 +188,14 @@ Every mutating API route checks `isSupabaseConfigured()`, verifies same-origin r
 | `src/app/api/auth/register/route.ts` | `POST` | Rate-limited (`5 req/min/IP`) user registration + atomic `create_organisation` RPC provisioning the creator as `owner`. |
 | `src/app/api/auth/reset-password/route.ts` | `POST` | Rate-limited (`3 req/hr/IP`) password reset email trigger returning uniform neutral responses to prevent account enumeration. |
 | `src/app/api/account/route.ts` | `POST`, `DELETE` | `POST` terminates the active session; `DELETE` (`3 req/hr/IP`) removes all workspace `memberships` for the authenticated user and signs out. |
-| `src/app/api/properties/route.ts` | `GET`, `POST` | Lists organisation properties (`GET`) and creates validated properties (`POST`, `owner`/`admin`/`manager`) with audit logging. |
-| `src/app/api/assets/route.ts` | `GET`, `POST` | Lists site assets (`GET`) and registers assets (`POST`) after verifying the target `property_id` belongs to the caller's organisation. |
-| `src/app/api/contractors/route.ts` | `GET`, `POST` | Lists external contractors (`GET`) and adds validated contractors (`POST`, `owner`/`admin`/`manager`) with audit logging. |
-| `src/app/api/obligations/route.ts` | `GET`, `POST`, `PATCH` | Lists scheduled obligations, creates obligations after verifying `property_id`, `asset_id`, and `contractor_id` ownership, and updates obligation status. |
-| `src/app/api/evidence/route.ts` | `GET`, `POST` | Lists evidence records (`GET`) and ingests multipart file uploads (`POST`, `20 req/min/IP`): verifies file size <= 20 MB, sanitized filename, magic-byte file signature, SHA-256 digest, tenant ownership of `property_id`/`obligation_id`/`contractor_id`, private Supabase Storage upload (with rollback on DB failure), and `audit_logs` entry. |
-| `src/app/api/evidence/[id]/route.ts` | `PATCH` | UUID-validated human review endpoint recording `accepted` or `rejected`, `reviewed_by`, `reviewed_at`, linked obligation completion, and audit event. |
-| `src/app/api/actions/route.ts` | `GET`, `POST`, `PATCH` | Lists corrective actions, creates findings after verifying `property_id` and `evidence_id` ownership, and updates remediation lifecycle stages (`open` -> `closed` with `closed_at` timestamp). |
+| `src/app/api/properties/route.ts` | `GET`, `POST` | Org-scoped paginated property listing (`GET`) and creation (`POST`, `owner`/`admin`/`manager`) with audit logging. |
+| `src/app/api/assets/route.ts` | `GET`, `POST` | Org-scoped paginated asset listing (`GET`) and registration (`POST`) after verifying the target `property_id` belongs to the caller's organisation. |
+| `src/app/api/contractors/route.ts` | `GET`, `POST` | Org-scoped paginated contractor listing (`GET`) and creation (`POST`, `owner`/`admin`/`manager`) with audit logging. |
+| `src/app/api/obligations/route.ts` | `GET`, `POST`, `PATCH` | Org-scoped paginated obligation listing (`GET`), creation after verifying `property_id`/`asset_id`/`contractor_id` ownership (`POST`), and status updates (`PATCH`) with audit logging. |
+| `src/app/api/evidence/route.ts` | `GET`, `POST` | Org-scoped paginated evidence listing (`GET`) and multipart file upload (`POST`, `20 req/min/IP`): verifies file size <= 20 MB, sanitized filename, magic-byte file signature, SHA-256 digest, tenant ownership of `property_id`/`obligation_id`/`contractor_id`, private Supabase Storage upload (with rollback on DB failure), and `audit_logs` entry. |
+| `src/app/api/evidence/[id]/route.ts` | `GET`, `PATCH` | `GET` loads a UUID-validated, org-scoped evidence record and returns a short-lived (60-second) `isSafeHttpUrl`-verified signed download URL without leaking storage paths; `PATCH` records human review decisions (`accepted`/`rejected`), `reviewed_by`, `reviewed_at`, linked obligation completion, and audit event. |
+| `src/app/api/actions/route.ts` | `GET`, `POST`, `PATCH` | Org-scoped paginated corrective actions listing (`GET`), finding creation after verifying `property_id` and `evidence_id` ownership (`POST`), and lifecycle stage updates (`open` -> `closed` with `closed_at` timestamp, `PATCH`). |
+| `src/app/api/audit-logs/route.ts` | `GET` | RBAC-restricted (`owner`, `admin`, `manager`), org-scoped, paginated audit log reader (`GET`) ordered chronologically by `created_at`. |
 
 ---
 
@@ -198,8 +203,8 @@ Every mutating API route checks `isSupabaseConfigured()`, verifies same-origin r
 
 | File | Role & Implementation Details |
 |---|---|
-| `tests/security.test.ts` | Automated `node --test` suite validating filename path/bidi sanitization, magic-byte file spoofing rejection (PDF/PNG/JPEG/Office/CSV XSS), CSV formula injection neutralization, safe URL checks, same-origin CSRF enforcement, IP normalization, sliding-window rate limits, and Zod schema constraints. |
-| `.github/workflows/ci.yml` | GitHub Actions pipeline executing `npm install`, `npm run lint`, `npm test`, and `npm run build` on pushes and pull requests. |
+| `tests/security.test.ts` | Automated `node --test` suite validating filename path/bidi sanitization, magic-byte file spoofing rejection (PDF/PNG/JPEG/Office/CSV XSS), CSV RFC 4180 quoting and formula injection neutralization, safe URL checks, same-origin CSRF enforcement, IP normalization, sliding-window rate-limit blocking and route prefix isolation, `parsePaginationParams` clamping, and Zod schema constraints. |
+| `.github/workflows/ci.yml` | GitHub Actions pipeline executing `npm install`, `npm run lint`, `npm test`, `npm run build`, and `npm run typecheck` on pushes and pull requests. |
 
 ---
 

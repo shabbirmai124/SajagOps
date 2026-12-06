@@ -9,11 +9,14 @@ import {
 import {
   checkRateLimit,
   getClientIp,
+  parsePaginationParams,
   verifySameOrigin,
 } from "../src/lib/request-guards.ts";
 import {
   actionSchema,
+  contractorSchema,
   evidenceReviewSchema,
+  obligationSchema,
   propertySchema,
   uuidSchema,
 } from "../src/lib/validation.ts";
@@ -72,13 +75,15 @@ describe("File Upload & Filename Security", () => {
 });
 
 describe("CSV Formula Injection & Safe URL Guards", () => {
-  it("neutralizes dangerous leading formula characters (=, +, -, @, tab)", () => {
+  it("neutralizes dangerous leading formula characters and preserves RFC 4180 CSV quoting", () => {
     assert.equal(sanitizeCsvCell("=cmd|'/C calc'!A0"), `"'=cmd|'/C calc'!A0"`);
     assert.equal(sanitizeCsvCell("+1+1"), `"'+1+1"`);
     assert.equal(sanitizeCsvCell("-2+3"), `"'-2+3"`);
     assert.equal(sanitizeCsvCell("@SUM(1+1)"), `"'@SUM(1+1)"`);
     assert.equal(sanitizeCsvCell("\t=1+1"), `"'	=1+1"`);
+    assert.equal(sanitizeCsvCell("\r=cmd"), `"'\r=cmd"`);
     assert.equal(sanitizeCsvCell('Safe "Text"'), '"Safe ""Text"""');
+    assert.equal(sanitizeCsvCell("Line 1,\nLine 2"), '"Line 1,\nLine 2"');
   });
 
   it("allows only http/https URLs and blocks javascript/data schemes", () => {
@@ -124,16 +129,39 @@ describe("CSRF Origin Check, IP Normalization & Rate Limiting", () => {
     assert.equal(blocked.allowed, false);
     assert.ok(blocked.retryAfterSec >= 1);
   });
+  it("isolates rate-limit buckets across distinct route prefixes for the same IP", () => {
+    const ip = `203.0.113.${Math.floor(Math.random() * 200) + 10}`;
+    const loginKey = `auth:login:${ip}`;
+    const evidenceKey = `evidence:get:${ip}`;
+    assert.equal(checkRateLimit(loginKey, 1, 60_000).allowed, true);
+    assert.equal(checkRateLimit(loginKey, 1, 60_000).allowed, false);
+    assert.equal(checkRateLimit(evidenceKey, 1, 60_000).allowed, true);
+  });
 });
 
-describe("Input Validation Schemas", () => {
+describe("Pagination Bounds & Input Validation Schemas", () => {
+  it("clamps pagination parameters and defaults negative or non-numeric values", () => {
+    const defaults = parsePaginationParams(new Request("https://sajagops.app/api/properties"));
+    assert.deepEqual(defaults, { limit: 50, offset: 0 });
+
+    const clamped = parsePaginationParams(
+      new Request("https://sajagops.app/api/properties?limit=9999&offset=500000")
+    );
+    assert.deepEqual(clamped, { limit: 100, offset: 100_000 });
+
+    const invalid = parsePaginationParams(
+      new Request("https://sajagops.app/api/properties?limit=-10&offset=abc")
+    );
+    assert.deepEqual(invalid, { limit: 50, offset: 0 });
+  });
+
   it("rejects malformed UUIDs and SQL-like route parameters", () => {
     assert.equal(uuidSchema.safeParse("' OR 1=1 --").success, false);
     assert.equal(uuidSchema.safeParse("../../../etc/passwd").success, false);
     assert.equal(uuidSchema.safeParse("550e8400-e29b-41d4-a716-446655440000").success, true);
   });
 
-  it("enforces strict enums on evidence reviews and corrective actions", () => {
+  it("enforces strict enums, email formats, and ISO date rules", () => {
     assert.equal(evidenceReviewSchema.safeParse({ status: "needs_review" }).success, false);
     assert.equal(evidenceReviewSchema.safeParse({ status: "accepted" }).success, true);
     assert.equal(
@@ -149,6 +177,36 @@ describe("Input Validation Schemas", () => {
         name: "Meridian House",
         address: "18 Bishopsgate, London",
         jurisdiction: "England",
+      }).success,
+      true
+    );
+    assert.equal(
+      contractorSchema.safeParse({
+        name: "Apex Fire Engineering",
+        email: "not-an-email",
+      }).success,
+      false
+    );
+    assert.equal(
+      contractorSchema.safeParse({
+        name: "Apex Fire Engineering",
+        email: "",
+      }).success,
+      true
+    );
+    assert.equal(
+      obligationSchema.safeParse({
+        property_id: "550e8400-e29b-41d4-a716-446655440000",
+        title: "6-month alarm inspection",
+        due_date: "15-10-2026",
+      }).success,
+      false
+    );
+    assert.equal(
+      obligationSchema.safeParse({
+        property_id: "550e8400-e29b-41d4-a716-446655440000",
+        title: "6-month alarm inspection",
+        due_date: "2026-10-15",
       }).success,
       true
     );
