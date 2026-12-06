@@ -5,6 +5,7 @@ import {
   checkRateLimit,
   getClientIp,
   isSupabaseConfigured,
+  resolveOrganisationMembership,
   safeErrorResponse,
   sanitizeFilename,
   validateEvidenceFileContent,
@@ -78,8 +79,17 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const file = form.get("file");
     const rawPropertyId = String(form.get("property_id") || "").trim();
+    const rawObligationId = String(form.get("obligation_id") || "").trim();
+    const rawContractorId = String(form.get("contractor_id") || "").trim();
+
     if (rawPropertyId && !uuidSchema.safeParse(rawPropertyId).success) {
       return NextResponse.json({ error: "Invalid property identifier" }, { status: 400 });
+    }
+    if (rawObligationId && !uuidSchema.safeParse(rawObligationId).success) {
+      return NextResponse.json({ error: "Invalid obligation identifier" }, { status: 400 });
+    }
+    if (rawContractorId && !uuidSchema.safeParse(rawContractorId).success) {
+      return NextResponse.json({ error: "Invalid contractor identifier" }, { status: 400 });
     }
 
     if (!(file instanceof File) || !file.size || file.size > 20 * 1024 * 1024) {
@@ -96,13 +106,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: contentCheck.reason || "Invalid file contents" }, { status: 415 });
     }
 
-    const { data: membership, error: memberError } = await supabase
-      .from("memberships")
-      .select("organisation_id,role")
-      .eq("user_id", user.id)
-      .limit(1)
-      .single();
-    if (memberError || !membership) {
+    const membership = await resolveOrganisationMembership(
+      supabase,
+      user.id,
+      request.headers.get("x-organisation-id")
+    );
+    if (!membership) {
       return NextResponse.json({ error: "No organisation membership" }, { status: 403 });
     }
     if (!["owner", "admin", "manager", "member"].includes(membership.role)) {
@@ -117,6 +126,26 @@ export async function POST(request: Request) {
         .eq("organisation_id", membership.organisation_id)
         .single();
       if (!property) return NextResponse.json({ error: "Property not found" }, { status: 404 });
+    }
+
+    if (rawObligationId) {
+      const { data: obligation } = await supabase
+        .from("obligations")
+        .select("id")
+        .eq("id", rawObligationId)
+        .eq("organisation_id", membership.organisation_id)
+        .single();
+      if (!obligation) return NextResponse.json({ error: "Obligation not found" }, { status: 404 });
+    }
+
+    if (rawContractorId) {
+      const { data: contractor } = await supabase
+        .from("contractors")
+        .select("id")
+        .eq("id", rawContractorId)
+        .eq("organisation_id", membership.organisation_id)
+        .single();
+      if (!contractor) return NextResponse.json({ error: "Contractor not found" }, { status: 404 });
     }
 
     const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -137,6 +166,8 @@ export async function POST(request: Request) {
         id,
         organisation_id: membership.organisation_id,
         property_id: rawPropertyId || null,
+        obligation_id: rawObligationId || null,
+        contractor_id: rawContractorId || null,
         original_filename: safeName,
         storage_path: path,
         mime_type: file.type,

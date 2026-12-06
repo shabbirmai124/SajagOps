@@ -45,8 +45,8 @@ export function AccountActions({ connected }: { connected: boolean }) {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "10px", alignItems: "flex-start" }}>
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+    <div className="account-actions-stack">
+      <div className="account-actions-row">
         <button type="button" className="button button-secondary" disabled={busy} onClick={signOut}>
           Sign out
         </button>

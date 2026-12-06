@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { isSafeHttpUrl } from "@/lib/security";
 
 const uuidSchema = z.string().uuid();
 
@@ -16,6 +17,7 @@ export default async function EvidenceDetail({ params }: { params: Promise<{ id:
     .single();
   if (!e) notFound();
   const { data: link } = await db.storage.from("evidence").createSignedUrl(e.storage_path, 60);
+  const safeSignedUrl = isSafeHttpUrl(link?.signedUrl) ? link?.signedUrl : null;
   return (
     <main className="content-wrap">
       <div className="eyebrow">EVIDENCE RECORD</div>
@@ -29,8 +31,8 @@ export default async function EvidenceDetail({ params }: { params: Promise<{ id:
           Original submitted file is retained unchanged. Human review is required before accepting this record as
           evidence.
         </p>
-        {link?.signedUrl && (
-          <a href={link.signedUrl} target="_blank" rel="noreferrer">
+        {safeSignedUrl && (
+          <a href={safeSignedUrl} target="_blank" rel="noopener noreferrer">
             Open private file (expires in 60 seconds)
           </a>
         )}

@@ -5,6 +5,7 @@ import {
   checkRateLimit,
   getClientIp,
   isSupabaseConfigured,
+  resolveOrganisationMembership,
   safeErrorResponse,
   verifySameOrigin,
 } from "@/lib/security";
@@ -73,13 +74,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid property details", issues: parsed.error.flatten() }, { status: 400 });
     }
 
-    const { data: membership, error: memberError } = await supabase
-      .from("memberships")
-      .select("organisation_id,role")
-      .eq("user_id", user.id)
-      .limit(1)
-      .single();
-    if (memberError || !membership) {
+    const membership = await resolveOrganisationMembership(
+      supabase,
+      user.id,
+      request.headers.get("x-organisation-id")
+    );
+    if (!membership) {
       return NextResponse.json({ error: "No organisation membership" }, { status: 403 });
     }
     if (!["owner", "admin", "manager"].includes(membership.role)) {

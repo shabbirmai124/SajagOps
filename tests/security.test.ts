@@ -1,0 +1,156 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  isSafeHttpUrl,
+  sanitizeCsvCell,
+  sanitizeFilename,
+  validateEvidenceFileContent,
+} from "../src/lib/safe-input.ts";
+import {
+  checkRateLimit,
+  getClientIp,
+  verifySameOrigin,
+} from "../src/lib/request-guards.ts";
+import {
+  actionSchema,
+  evidenceReviewSchema,
+  propertySchema,
+  uuidSchema,
+} from "../src/lib/validation.ts";
+
+describe("File Upload & Filename Security", () => {
+  it("strips path traversal segments, null bytes, and Unicode bidi overrides", () => {
+    const evil = "../../etc/passwd\u0000\u202efd.pdf";
+    const cleaned = sanitizeFilename(evil);
+    assert.equal(cleaned.includes(".."), false);
+    assert.equal(cleaned.includes("/"), false);
+    assert.equal(cleaned.includes("\u202e"), false);
+    assert.equal(cleaned.includes("\u0000"), false);
+    assert.equal(cleaned, "passwd__fd.pdf");
+  });
+
+  it("strips leading dots so hidden dotfiles cannot be written", () => {
+    assert.equal(sanitizeFilename("...htaccess"), "htaccess");
+  });
+
+  it("rejects HTML/script masquerading as a PDF file", () => {
+    const fakePdf = new TextEncoder().encode("<script>alert(1)</script>");
+    const res = validateEvidenceFileContent("application/pdf", "report.pdf", fakePdf);
+    assert.equal(res.valid, false);
+    assert.match(res.reason || "", /Invalid PDF signature/i);
+  });
+
+  it("accepts a genuine PDF header matching .pdf extension", () => {
+    const validPdf = new TextEncoder().encode("%PDF-1.7\n1 0 obj");
+    const res = validateEvidenceFileContent("application/pdf", "alarm-service.pdf", validPdf);
+    assert.equal(res.valid, true);
+  });
+
+  it("rejects PNG magic-byte mismatches and mismatched extensions", () => {
+    const fakePng = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]); // PE EXE header
+    const res = validateEvidenceFileContent("image/png", "photo.png", fakePng);
+    assert.equal(res.valid, false);
+
+    const extMismatch = validateEvidenceFileContent(
+      "image/png",
+      "photo.jpg",
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    );
+    assert.equal(extMismatch.valid, false);
+  });
+
+  it("rejects binary null bytes and embedded script/SVG tags in CSV uploads", () => {
+    const binaryCsv = new Uint8Array([0x41, 0x2c, 0x00, 0x42]);
+    assert.equal(validateEvidenceFileContent("text/csv", "register.csv", binaryCsv).valid, false);
+
+    const xssCsv = new TextEncoder().encode('id,notes\n1,"<svg onload=alert(1)>"');
+    assert.equal(validateEvidenceFileContent("text/csv", "register.csv", xssCsv).valid, false);
+
+    const cleanCsv = new TextEncoder().encode("id,property,status\n1,Meridian House,Reviewed\n");
+    assert.equal(validateEvidenceFileContent("text/csv", "register.csv", cleanCsv).valid, true);
+  });
+});
+
+describe("CSV Formula Injection & Safe URL Guards", () => {
+  it("neutralizes dangerous leading formula characters (=, +, -, @, tab)", () => {
+    assert.equal(sanitizeCsvCell("=cmd|'/C calc'!A0"), `"'=cmd|'/C calc'!A0"`);
+    assert.equal(sanitizeCsvCell("+1+1"), `"'+1+1"`);
+    assert.equal(sanitizeCsvCell("-2+3"), `"'-2+3"`);
+    assert.equal(sanitizeCsvCell("@SUM(1+1)"), `"'@SUM(1+1)"`);
+    assert.equal(sanitizeCsvCell("\t=1+1"), `"'	=1+1"`);
+    assert.equal(sanitizeCsvCell('Safe "Text"'), '"Safe ""Text"""');
+  });
+
+  it("allows only http/https URLs and blocks javascript/data schemes", () => {
+    assert.equal(isSafeHttpUrl("https://project.supabase.co/storage/v1/object/sign/evidence/doc.pdf"), true);
+    assert.equal(isSafeHttpUrl("javascript:alert(1)"), false);
+    assert.equal(isSafeHttpUrl("data:text/html,<script>alert(1)</script>"), false);
+    assert.equal(isSafeHttpUrl(""), false);
+  });
+});
+
+describe("CSRF Origin Check, IP Normalization & Rate Limiting", () => {
+  it("rejects cross-origin state-changing requests and accepts matching hosts", () => {
+    const badReq = new Request("https://sajagops.app/api/properties", {
+      method: "POST",
+      headers: { origin: "https://attacker.example", host: "sajagops.app" },
+    });
+    assert.equal(verifySameOrigin(badReq), false);
+
+    const goodReq = new Request("https://sajagops.app/api/properties", {
+      method: "POST",
+      headers: { origin: "https://sajagops.app", "x-forwarded-host": "sajagops.app" },
+    });
+    assert.equal(verifySameOrigin(goodReq), true);
+  });
+
+  it("ignores malformed IP header values to prevent rate-limit key poisoning", () => {
+    const spoofed = new Request("https://sajagops.app/api/auth/login", {
+      headers: { "x-forwarded-for": "<script>alert(1)</script>" },
+    });
+    assert.equal(getClientIp(spoofed), "unknown");
+
+    const valid = new Request("https://sajagops.app/api/auth/login", {
+      headers: { "x-forwarded-for": "203.0.113.42, 10.0.0.1" },
+    });
+    assert.equal(getClientIp(valid), "203.0.113.42");
+  });
+
+  it("blocks requests exceeding the configured rate limit", () => {
+    const key = `test:limit:${crypto.randomUUID()}`;
+    assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+    assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+    const blocked = checkRateLimit(key, 2, 60_000);
+    assert.equal(blocked.allowed, false);
+    assert.ok(blocked.retryAfterSec >= 1);
+  });
+});
+
+describe("Input Validation Schemas", () => {
+  it("rejects malformed UUIDs and SQL-like route parameters", () => {
+    assert.equal(uuidSchema.safeParse("' OR 1=1 --").success, false);
+    assert.equal(uuidSchema.safeParse("../../../etc/passwd").success, false);
+    assert.equal(uuidSchema.safeParse("550e8400-e29b-41d4-a716-446655440000").success, true);
+  });
+
+  it("enforces strict enums on evidence reviews and corrective actions", () => {
+    assert.equal(evidenceReviewSchema.safeParse({ status: "needs_review" }).success, false);
+    assert.equal(evidenceReviewSchema.safeParse({ status: "accepted" }).success, true);
+    assert.equal(
+      actionSchema.safeParse({
+        property_id: "550e8400-e29b-41d4-a716-446655440000",
+        title: "Replace faulty sounder",
+        priority: "critical",
+      }).success,
+      false
+    );
+    assert.equal(
+      propertySchema.safeParse({
+        name: "Meridian House",
+        address: "18 Bishopsgate, London",
+        jurisdiction: "England",
+      }).success,
+      true
+    );
+  });
+});

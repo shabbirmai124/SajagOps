@@ -64,7 +64,8 @@ export default function LoginPage() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
         <div className="auth-switch">
-          New to SajagOps? <Link href="/register">Create an account</Link>
+          <Link href="/reset-password">Forgot password?</Link> · New to SajagOps?{" "}
+          <Link href="/register">Create an account</Link>
         </div>
       </form>
     </main>

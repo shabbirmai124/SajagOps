@@ -1,176 +1,1463 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Activity, ArrowDown, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Building2,
-  CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ClipboardCheck,
-  Clock3, Download, FileCheck2, FileText, Flame, FolderOpen, LayoutDashboard, LifeBuoy,
-  MapPin, Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
-  SlidersHorizontal, Sparkles, Upload, Users, Wrench, X,
+  Activity,
+  ArrowDown,
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  Bell,
+  Building2,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  ClipboardCheck,
+  Clock3,
+  Download,
+  FileCheck2,
+  FileText,
+  Flame,
+  FolderOpen,
+  LayoutDashboard,
+  LifeBuoy,
+  MapPin,
+  Menu,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Settings2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Upload,
+  UserPlus,
+  Users,
+  Wrench,
+  X,
 } from "lucide-react";
+import type {
+  ActionPriority,
+  ActionStatus,
+  AssetRecord,
+  ContractorRecord,
+  EscalationSettings,
+  EvidenceItem,
+  EvidencePack,
+  ObligationItem,
+  OrganisationWorkspace,
+  PropertyRecord,
+  WorkspaceSection,
+} from "@/types/workspace";
+import { chartSeriesByPeriod, initialWorkspaces } from "@/lib/workspace-data";
+import { sanitizeCsvCell, sanitizeFilename } from "@/lib/safe-input";
+import { Avatar, IconButton, StatusPill, downloadFile } from "@/components/workspace/ui-primitives";
+import {
+  ActionsView,
+  AnalyticsView,
+  CalendarView,
+  ContractorsView,
+  EvidencePacksView,
+  PropertiesView,
+  SettingsView,
+} from "@/components/workspace/workspace-views";
+import {
+  ActionDetailDrawer,
+  AddActionModal,
+  AddContractorModal,
+  AddObligationModal,
+  AddPropertyModal,
+  ContractorDetailDrawer,
+  CreatePackModal,
+  EvidenceReviewDrawer,
+  HelpGuideModal,
+  PropertyDetailDrawer,
+  UploadEvidenceModal,
+} from "@/components/workspace/workspace-drawers";
 
-type WorkItem = { id: string; property: string; type: string; contractor: string; due: string; status: "Overdue" | "Due soon" | "Upcoming"; initials: string; color: string };
-type EvidenceItem = { id: string; name: string; property: string; contractor: string; date: string; status: "Needs review" | "Accepted as evidence"; kind: string };
-
-const initialWork: WorkItem[] = [
-  { id: "WO-1842", property: "The Meridian House", type: "Fire alarm service", contractor: "Apex Fire Systems", due: "Overdue by 3 days", status: "Overdue", initials: "AF", color: "violet" },
-  { id: "WO-1837", property: "Riverside Exchange", type: "Emergency lighting test", contractor: "Northstar Compliance", due: "Due in 2 days", status: "Due soon", initials: "NC", color: "blue" },
-  { id: "WO-1829", property: "Westbridge Logistics", type: "Extinguisher inspection", contractor: "SafeGuard Services", due: "Due in 5 days", status: "Due soon", initials: "SG", color: "orange" },
-  { id: "WO-1821", property: "The Meridian House", type: "Sprinkler system check", contractor: "Apex Fire Systems", due: "Due in 12 days", status: "Upcoming", initials: "AF", color: "violet" },
-];
-
-const initialEvidence: EvidenceItem[] = [
-  { id: "EV-2904", name: "Fire alarm service report.pdf", property: "The Meridian House", contractor: "Apex Fire Systems", date: "Today, 09:42", status: "Needs review", kind: "PDF" },
-  { id: "EV-2903", name: "Emergency lighting test — Q4.pdf", property: "Riverside Exchange", contractor: "Northstar Compliance", date: "Today, 08:16", status: "Needs review", kind: "PDF" },
-  { id: "EV-2901", name: "Extinguisher register.xlsx", property: "Westbridge Logistics", contractor: "SafeGuard Services", date: "Yesterday", status: "Accepted as evidence", kind: "XLS" },
-];
-
-const navSections = [
-  { label: "WORKSPACE", items: [
-    { label: "Overview", icon: LayoutDashboard }, { label: "Properties & sites", icon: Building2, count: "24" },
-    { label: "Evidence inbox", icon: FolderOpen, count: "6", active: true }, { label: "Maintenance calendar", icon: CalendarDays },
-    { label: "Findings & actions", icon: ClipboardCheck, count: "12" },
-  ] },
-  { label: "MANAGE", items: [
-    { label: "Contractors", icon: Users }, { label: "Evidence packs", icon: FileCheck2 }, { label: "Analytics & reports", icon: Activity },
-  ] },
-];
-
-const chartData = [
-  { month: "Jun", received: 58, reviewed: 43 }, { month: "Jul", received: 70, reviewed: 54 },
-  { month: "Aug", received: 62, reviewed: 49 }, { month: "Sep", received: 78, reviewed: 58 },
-  { month: "Oct", received: 70, reviewed: 55 }, { month: "Nov", received: 89, reviewed: 68 },
-  { month: "Dec", received: 81, reviewed: 62 },
-];
-
-const propertyRows = [
-  ["The Meridian House", "Commercial office", "London · EC2A 4BX", "18", "92%", "3 items"],
-  ["Riverside Exchange", "Mixed-use", "Manchester · M3 4EN", "12", "78%", "4 items"],
-  ["Westbridge Logistics", "Warehouse", "Birmingham · B24 9QG", "8", "88%", "2 items"],
-  ["Cedar Court", "Residential block", "Leeds · LS1 5JL", "6", "100%", "All reviewed"],
-];
-const contractorRows = [
-  ["Apex Fire Systems", "Fire alarm · Sprinklers", "8 properties", "Current", "AF", "violet"],
-  ["Northstar Compliance", "Emergency lighting · Fire doors", "6 properties", "Current", "NC", "blue"],
-  ["SafeGuard Services", "Extinguishers · Fire blankets", "9 properties", "Review due", "SG", "orange"],
-];
-const actionRows = [
-  ["ACT-048", "Fire alarm panel fault reported", "The Meridian House", "Apex Fire Systems", "High", "Awaiting work"],
-  ["ACT-046", "Emergency light failed duration test", "Riverside Exchange", "Northstar Compliance", "Medium", "Awaiting verification"],
-  ["ACT-041", "Extinguisher access obstructed", "Westbridge Logistics", "SafeGuard Services", "Low", "Work scheduled"],
-];
-
-function IconButton({ label, children, onClick, className = "" }: { label: string; children: React.ReactNode; onClick?: () => void; className?: string }) {
-  return <button aria-label={label} title={label} className={`icon-button ${className}`} onClick={onClick}>{children}</button>;
-}
-
-function StatusPill({ status }: { status: string }) {
-  const cls = status === "Overdue" ? "status-red" : status === "Due soon" || status === "Needs review" ? "status-amber" : status === "Upcoming" ? "status-blue" : "status-green";
-  return <span className={`status-pill ${cls}`}><span className="status-dot" />{status}</span>;
-}
-
-function Avatar({ initials, color }: { initials: string; color: string }) {
-  return <span className={`avatar avatar-${color}`}>{initials}</span>;
-}
+const STORAGE_KEY = "sajagops.workspaces.v2";
 
 export default function Home() {
-  const [section, setSection] = useState("Evidence inbox");
-  const [work, setWork] = useState(initialWork);
-  const [evidence, setEvidence] = useState(initialEvidence);
+  const [workspaces, setWorkspaces] = useState<OrganisationWorkspace[]>(initialWorkspaces);
+  const [activeOrgId, setActiveOrgId] = useState<string>(initialWorkspaces[0].id);
+  const [section, setSection] = useState<WorkspaceSection>("Overview");
   const [query, setQuery] = useState("");
-  const [showUpload, setShowUpload] = useState(false);
+  const [evidenceFilter, setEvidenceFilter] = useState<"All" | "Needs review" | "Accepted as evidence" | "Rejected">(
+    "All"
+  );
+  const [portfolioPropertyFilter, setPortfolioPropertyFilter] = useState<string>("All");
+  const [showFiltersBar, setShowFiltersBar] = useState(false);
+  const [showOrgMenu, setShowOrgMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  const [period, setPeriod] = useState("Last 7 months");
+  const [period, setPeriod] = useState<"Last 7 months" | "Last 30 days">("Last 7 months");
   const [toast, setToast] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Active modals & drawers
+  const [showUpload, setShowUpload] = useState(false);
+  const [uploadObligation, setUploadObligation] = useState<ObligationItem | null>(null);
+  const [reviewingEvidenceId, setReviewingEvidenceId] = useState<string | null>(null);
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
+  const [selectedActionId, setSelectedActionId] = useState<string | null>(null);
+  const [selectedContractorId, setSelectedContractorId] = useState<string | null>(null);
+  const [showAddProperty, setShowAddProperty] = useState(false);
+  const [showAddContractor, setShowAddContractor] = useState(false);
+  const [showAddObligation, setShowAddObligation] = useState(false);
+  const [showAddAction, setShowAddAction] = useState(false);
+  const [showCreatePack, setShowCreatePack] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
     try {
-      const savedEvidence = localStorage.getItem("sajagops.evidence.v1");
-      const savedWork = localStorage.getItem("sajagops.work.v1");
-      if (savedEvidence) setEvidence(JSON.parse(savedEvidence) as EvidenceItem[]);
-      if (savedWork) setWork(JSON.parse(savedWork) as WorkItem[]);
-    } catch { /* Ignore invalid local demo data and use fixtures. */ }
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as OrganisationWorkspace[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const hydrated = parsed.map((ws) => {
+            const seedWs = initialWorkspaces.find((s) => s.id === ws.id);
+            return {
+              ...ws,
+              contractors: ws.contractors.map((c) => {
+                const seedContractor = seedWs?.contractors.find((sc) => sc.id === c.id);
+                return {
+                  ...c,
+                  email: seedContractor?.email || "redacted@portal.local",
+                  phone: seedContractor?.phone || "On file in backend",
+                };
+              }),
+            };
+          });
+          setWorkspaces(hydrated);
+          setActiveOrgId(hydrated[0].id);
+        }
+      }
+    } catch {
+      /* Ignore invalid local data and retain seed fixtures. */
+    }
   }, []);
 
-  const filteredEvidence = useMemo(() => evidence.filter((item) => `${item.name} ${item.property} ${item.contractor} ${item.status}`.toLowerCase().includes(query.toLowerCase())), [evidence, query]);
+  const activeWorkspace = useMemo(
+    () => workspaces.find((w) => w.id === activeOrgId) || workspaces[0],
+    [workspaces, activeOrgId]
+  );
+
+  function commitWorkspaces(updater: (prev: OrganisationWorkspace[]) => OrganisationWorkspace[]) {
+    setWorkspaces((prev) => {
+      const next = updater(prev);
+      try {
+        const sanitized = next.map((ws) => ({
+          ...ws,
+          contractors: ws.contractors.map((c) => ({
+            ...c,
+            email: "",
+            phone: "",
+          })),
+        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+      } catch {
+        /* Ignore storage quota errors in restricted browsers. */
+      }
+      return next;
+    });
+  }
+
+  function updateActiveWorkspace(updater: (ws: OrganisationWorkspace) => OrganisationWorkspace) {
+    commitWorkspaces((prev) => prev.map((w) => (w.id === activeWorkspace.id ? updater(w) : w)));
+  }
 
   function notify(message: string) {
     setToast(message);
-    window.setTimeout(() => setToast(""), 2800);
+    window.setTimeout(() => setToast(""), 3200);
   }
 
-  function acceptEvidence(id: string) {
-    setEvidence((items) => { const next = items.map((item) => item.id === id ? { ...item, status: "Accepted as evidence" as const } : item); localStorage.setItem("sajagops.evidence.v1", JSON.stringify(next)); return next; });
-    notify("Evidence marked as accepted. Review recorded in activity.");
+  function appendAudit(ws: OrganisationWorkspace, action: string, target: string): OrganisationWorkspace {
+    const entry = {
+      id: `AUD-${Date.now().toString().slice(-5)}`,
+      timestamp: "Just now",
+      actor: "Md Shabbir Mia",
+      action,
+      target,
+    };
+    return { ...ws, auditLog: [entry, ...ws.auditLog].slice(0, 30) };
   }
 
-  function addFile(file?: File) {
-    if (!file) return;
-    const ext = file.name.split(".").pop()?.toUpperCase() || "FILE";
-    setEvidence((items) => { const next = [{ id: `EV-${2905 + items.length}`, name: file.name, property: "Unassigned property", contractor: "Manual upload", date: "Just now", status: "Needs review" as const, kind: ext }, ...items]; localStorage.setItem("sajagops.evidence.v1", JSON.stringify(next)); return next; });
+  // Derived metrics
+  const needsReviewCount = activeWorkspace.evidence.filter((e) => e.status === "Needs review").length;
+  const acceptedCount = activeWorkspace.evidence.filter((e) => e.status === "Accepted as evidence").length;
+  const totalEvidenceCount = activeWorkspace.evidence.length;
+  const overdueCount = activeWorkspace.obligations.filter((o) => o.status === "Overdue").length;
+  const openActionsList = activeWorkspace.actions.filter((a) => a.status !== "Closed");
+  const awaitingVerificationCount = openActionsList.filter((a) => a.status === "Awaiting verification").length;
+  const closedActionsCount = activeWorkspace.actions.filter((a) => a.status === "Closed").length;
+  const coveragePct = totalEvidenceCount ? Math.round((acceptedCount / totalEvidenceCount) * 100) : 100;
+
+  const filteredObligations = useMemo(() => {
+    return activeWorkspace.obligations.filter(
+      (o) => portfolioPropertyFilter === "All" || o.propertyId === portfolioPropertyFilter
+    );
+  }, [activeWorkspace.obligations, portfolioPropertyFilter]);
+
+  const filteredEvidence = useMemo(() => {
+    return activeWorkspace.evidence.filter((item) => {
+      const matchesProperty = portfolioPropertyFilter === "All" || item.propertyId === portfolioPropertyFilter;
+      const matchesStatus = evidenceFilter === "All" || item.status === evidenceFilter;
+      const matchesQuery = `${item.name} ${item.property} ${item.contractor} ${item.status} ${item.id}`
+        .toLowerCase()
+        .includes(query.toLowerCase());
+      return matchesProperty && matchesStatus && matchesQuery;
+    });
+  }, [activeWorkspace.evidence, portfolioPropertyFilter, evidenceFilter, query]);
+
+  const chartData = chartSeriesByPeriod[period] || chartSeriesByPeriod["Last 7 months"];
+
+  const navSections: {
+    label: string;
+    items: { label: WorkspaceSection; icon: typeof LayoutDashboard; count?: string }[];
+  }[] = [
+    {
+      label: "Workspace",
+      items: [
+        { label: "Overview", icon: LayoutDashboard },
+        { label: "Properties & sites", icon: Building2, count: String(activeWorkspace.properties.length) },
+        { label: "Evidence inbox", icon: FolderOpen, count: String(needsReviewCount) },
+        { label: "Maintenance calendar", icon: CalendarDays },
+        { label: "Findings & actions", icon: ClipboardCheck, count: String(openActionsList.length) },
+      ],
+    },
+    {
+      label: "Manage",
+      items: [
+        { label: "Contractors", icon: Users, count: String(activeWorkspace.contractors.length) },
+        { label: "Evidence packs", icon: FileCheck2, count: String(activeWorkspace.packs.length) },
+        { label: "Analytics & reports", icon: Activity },
+      ],
+    },
+  ];
+
+  // Handlers
+  function handleUploadEvidence(payload: {
+    file: File;
+    sha256: string;
+    propertyId: string;
+    contractor: string;
+    obligationRef?: string;
+  }) {
+    const property = activeWorkspace.properties.find((p) => p.id === payload.propertyId);
+    const safeName = sanitizeFilename(payload.file.name);
+    const ext = safeName.split(".").pop()?.toUpperCase() || "FILE";
+    const newId = `EV-${2905 + activeWorkspace.evidence.length}`;
+
+    const newItem: EvidenceItem = {
+      id: newId,
+      name: safeName,
+      propertyId: payload.propertyId,
+      property: property?.name || "Unassigned property",
+      contractor: payload.contractor,
+      date: "Just now",
+      status: "Needs review",
+      kind: ext,
+      byteSize: payload.file.size,
+      sha256: payload.sha256,
+      obligationRef: payload.obligationRef,
+      extractedFields: [
+        { label: "Document filename", value: safeName, sourcePage: 1, confidence: 1 },
+        { label: "Submitted contractor", value: payload.contractor, sourcePage: 1, confidence: 0.94 },
+        { label: "Matched property", value: property?.name || "Requires confirmation", sourcePage: 1, confidence: 0.91 },
+      ],
+    };
+
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          evidence: [newItem, ...ws.evidence],
+        },
+        "Uploaded service document",
+        `${newId} · ${safeName}`
+      )
+    );
     setShowUpload(false);
-    notify("File added to the local evidence inbox for review.");
+    setUploadObligation(null);
+    notify(`Added ${safeName} to the evidence inbox for human review.`);
   }
 
-  function completeWork(id: string) {
-    setWork((items) => { const next = items.filter((item) => item.id !== id); localStorage.setItem("sajagops.work.v1", JSON.stringify(next)); return next; });
-    notify("Work item cleared from this illustrative queue.");
+  function handleAcceptEvidence(id: string, note: string) {
+    updateActiveWorkspace((ws) => {
+      const target = ws.evidence.find((e) => e.id === id);
+      const nextEvidence = ws.evidence.map((e) =>
+        e.id === id
+          ? {
+              ...e,
+              status: "Accepted as evidence" as const,
+              reviewerNote: note,
+              reviewedBy: "Md Shabbir Mia",
+              reviewedAt: "Just now",
+            }
+          : e
+      );
+      const nextObligations = target?.obligationRef
+        ? ws.obligations.map((o) =>
+            o.id === target.obligationRef ? { ...o, status: "Completed" as const, dueLabel: "Evidence accepted" } : o
+          )
+        : ws.obligations;
+
+      return appendAudit(
+        { ...ws, evidence: nextEvidence, obligations: nextObligations },
+        "Accepted evidence",
+        `${id} · ${target?.name || ""}`
+      );
+    });
+    setReviewingEvidenceId(null);
+    notify("Document accepted as evidence and recorded in audit trail.");
   }
 
-  const pageTitle = section === "Evidence inbox" ? "Portfolio overview" : section;
-
-  function renderWorkspace() {
-    if (section === "Properties & sites") return <section className="panel work-panel"><div className="panel-heading work-heading"><div><div className="panel-kicker">PROPERTY REGISTER</div><h2>Properties & sites <span className="heading-count">24</span></h2><p>Portfolio sites, configured systems and current evidence position.</p></div><button className="button button-primary button-small" onClick={() => notify("Site creation will be available when a workspace is connected.")}><Plus size={14}/> Add property</button></div><div className="table-scroll"><table><thead><tr><th>PROPERTY</th><th>TYPE</th><th>LOCATION</th><th>SYSTEMS</th><th>EVIDENCE REVIEWED</th><th>OPEN ITEMS</th></tr></thead><tbody>{propertyRows.map((row) => <tr key={row[0]}><td><div className="property-cell"><span className="property-icon"><Building2 size={15}/></span><strong>{row[0]}</strong></div></td>{row.slice(1).map((v,i)=><td key={i}>{i===3?<span className="evidence-percent">{v}</span>:i===4?<StatusPill status={v === "All reviewed" ? "Accepted as evidence" : "Needs review"}/>:<span className="service-cell">{v}</span>}</td>)}</tr>)}</tbody></table></div></section>;
-    if (section === "Contractors") return <section className="panel work-panel"><div className="panel-heading work-heading"><div><div className="panel-kicker">EXTERNAL SERVICE PROVIDERS</div><h2>Contractors <span className="heading-count">12</span></h2><p>Contracted service responsibilities and record review reminders.</p></div><button className="button button-primary button-small" onClick={() => notify("Contractor invitations will be available when a workspace is connected.")}><Plus size={14}/> Add contractor</button></div><div className="table-scroll"><table><thead><tr><th>CONTRACTOR</th><th>SERVICE CATEGORIES</th><th>COVERAGE</th><th>RECORD REVIEW</th><th>CONTACT</th></tr></thead><tbody>{contractorRows.map((row)=><tr key={row[0]}><td><div className="contractor-cell"><Avatar initials={row[4]} color={row[5]}/><strong>{row[0]}</strong></div></td><td>{row[1]}</td><td>{row[2]}</td><td><StatusPill status={row[3] === "Current" ? "Accepted as evidence" : "Needs review"}/></td><td><button className="text-link" onClick={()=>notify("Contact details are available in the contractor profile.")}>View profile <ArrowRight size={13}/></button></td></tr>)}</tbody></table></div></section>;
-    if (section === "Findings & actions") return <section className="panel work-panel"><div className="panel-heading work-heading"><div><div className="panel-kicker">REMEDIATION TRACKING</div><h2>Findings & corrective actions <span className="heading-count">12</span></h2><p>Keep the original finding visible through assignment, work and verification.</p></div><button className="button button-primary button-small" onClick={()=>notify("New action creation will be available with connected records.")}><Plus size={14}/> New action</button></div><div className="action-lifecycle"><span>Open</span><ArrowRight size={13}/><span>Assigned</span><ArrowRight size={13}/><span>Work scheduled</span><ArrowRight size={13}/><span>Awaiting verification</span><ArrowRight size={13}/><span>Closed</span></div><div className="table-scroll"><table><thead><tr><th>REFERENCE / FINDING</th><th>PROPERTY</th><th>RESPONSIBLE PROVIDER</th><th>PRIORITY</th><th>STATUS</th></tr></thead><tbody>{actionRows.map(row=><tr key={row[0]}><td><div className="property-cell"><span className="property-icon"><Wrench size={14}/></span><span><strong>{row[1]}</strong><small>{row[0]} · From submitted service evidence</small></span></div></td><td>{row[2]}</td><td>{row[3]}</td><td><StatusPill status={row[4] === "High" ? "Overdue" : "Due soon"}/></td><td>{row[5]}</td></tr>)}</tbody></table></div></section>;
-    if (section === "Evidence packs") return <section className="panel work-panel"><div className="panel-heading work-heading"><div><div className="panel-kicker">FROZEN, TRACEABLE EXPORTS</div><h2>Evidence packs</h2><p>Assemble a property and reporting period into a versioned record bundle.</p></div><button className="button button-primary button-small" onClick={()=>notify("Choose a property and reporting period to create a pack.")}><Plus size={14}/> Create pack</button></div><div className="pack-grid">{["The Meridian House · Q4 2026","Riverside Exchange · Q4 2026","Westbridge Logistics · Q3 2026"].map((name,i)=><article className="pack-card" key={name}><div className="pack-file"><FileCheck2 size={18}/></div><div><strong>{name}</strong><p>{i===0?"18 source records · 2 open findings":"12 source records · 1 open finding"}</p><small>Manifest includes source references and export version</small></div><button className="icon-button" aria-label="Export evidence pack" onClick={()=>notify("Evidence pack export prepared in demo mode.")}><Download size={16}/></button></article>)}</div><p className="pack-disclaimer">Evidence packs support audits and review. They are not a regulatory certificate or declaration of compliance.</p></section>;
-    if (section === "Maintenance calendar") return <section className="panel work-panel"><div className="panel-heading work-heading"><div><div className="panel-kicker">CONFIGURED SCHEDULES</div><h2>Maintenance calendar</h2><p>Intervals are configured for each property and service agreement; no universal frequency is assumed.</p></div><button className="button button-secondary button-small" onClick={()=>notify("Calendar export prepared in demo mode.")}><Download size={14}/> Export</button></div><div className="calendar-note"><CalendarDays size={18}/><span><strong>December 2026</strong><small>7 overdue · 5 due this week · 18 upcoming this month</small></span><button className="icon-button" onClick={()=>notify("Showing December 2026 schedule.")}><ChevronLeft size={16}/></button><button className="icon-button" onClick={()=>notify("Showing January 2027 schedule.")}><ChevronRight size={16}/></button></div><div className="table-scroll"><table><thead><tr><th>DUE</th><th>PROPERTY</th><th>CONFIGURED OBLIGATION</th><th>CONTRACTOR</th><th>STATUS</th></tr></thead><tbody>{work.map(item=><tr key={item.id}><td>{item.due}</td><td>{item.property}</td><td>{item.type}</td><td>{item.contractor}</td><td><StatusPill status={item.status}/></td></tr>)}</tbody></table></div></section>;
-    return null;
+  function handleRejectEvidence(id: string, note: string) {
+    updateActiveWorkspace((ws) => {
+      const target = ws.evidence.find((e) => e.id === id);
+      return appendAudit(
+        {
+          ...ws,
+          evidence: ws.evidence.map((e) =>
+            e.id === id
+              ? {
+                  ...e,
+                  status: "Rejected" as const,
+                  reviewerNote: note,
+                  reviewedBy: "Md Shabbir Mia",
+                  reviewedAt: "Just now",
+                }
+              : e
+          ),
+        },
+        "Rejected / flagged evidence",
+        `${id} · ${target?.name || ""}`
+      );
+    });
+    setReviewingEvidenceId(null);
+    notify("Evidence flagged for contractor resubmission.");
   }
 
-  return <div className="app-shell">
-    <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
-      <div className="brand"><span className="brand-mark"><Flame size={20} strokeWidth={2.3} /></span><span className="brand-name">sajag<span>ops</span></span><button className="mobile-close icon-button" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={17} /></button></div>
-      <button className="org-switch"><span className="org-avatar">N</span><span className="org-copy"><strong>Northstar Properties</strong><small>Enterprise workspace</small></span><ChevronDown size={15} className="muted-icon" /></button>
-      <div className="sidebar-scroll">
-        {navSections.map((group) => <div className="nav-group" key={group.label}><div className="nav-label">{group.label}</div>{group.items.map(({ label, icon: Icon, count }) => <button key={label} className={`nav-item ${section === label ? "nav-active" : ""}`} onClick={() => { setSection(label); setMobileNav(false); }}><Icon size={17} strokeWidth={1.8} /><span>{label}</span>{count && <span className="nav-count">{count}</span>}</button>)}</div>)}
-        <div className="nav-group"><div className="nav-label">PREFERENCES</div><button className={`nav-item ${section === "Settings" ? "nav-active" : ""}`} onClick={() => setSection("Settings")}><Settings2 size={17} strokeWidth={1.8} /><span>Settings</span></button></div>
-      </div>
-      <div className="sidebar-bottom"><div className="plan-card"><div className="plan-icon"><Sparkles size={15} /></div><strong>Make evidence work for you</strong><p>Invite a contractor to submit records directly to your inbox.</p><button onClick={() => notify("Contractor invitations will be available when a workspace is connected.")}>Invite a contractor <ArrowRight size={14} /></button></div><button className="help-link" onClick={() => notify("Help centre is coming soon.")}><LifeBuoy size={16} /> Help centre <ArrowUpRight size={13} /></button><div className="profile-row"><span className="user-avatar">JM</span><span className="profile-copy"><strong>Jordan Mitchell</strong><small>Facilities manager</small></span><MoreHorizontal size={18} className="muted-icon" /></div></div>
-    </aside>
+  function handleCreateActionFromEvidence(item: EvidenceItem, findingText: string) {
+    const newId = `ACT-${100 + activeWorkspace.actions.length}`;
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          actions: [
+            {
+              id: newId,
+              title: findingText.slice(0, 90),
+              sourceFinding: findingText,
+              sourceEvidenceId: item.id,
+              propertyId: item.propertyId,
+              property: item.property,
+              contractor: item.contractor,
+              priority: "High",
+              status: "Open",
+              targetDate: "2026-12-18",
+            },
+            ...ws.actions,
+          ],
+        },
+        "Raised corrective action",
+        `${newId} from ${item.id}`
+      )
+    );
+    setReviewingEvidenceId(null);
+    setSection("Findings & actions");
+    notify(`Created corrective action ${newId} linked to ${item.id}.`);
+  }
 
-    <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><button className="mobile-menu icon-button" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={19} /></button><span>Northstar Properties</span><ChevronRight size={14} /><strong>{pageTitle}</strong></div><div className="topbar-right"><span className="workspace-status"><span /> All systems operational</span><span className="topbar-divider" /><IconButton label="Help" onClick={() => notify("Help centre is coming soon.")}><CircleHelp size={18} /></IconButton><div className="notification-wrap"><IconButton label="Notifications" onClick={() => setShowNotifications(!showNotifications)}><Bell size={18} /><i className="notification-dot" /></IconButton>{showNotifications && <div className="notification-popover"><strong>Notifications</strong><p><b>2 items need review</b><br />New documents are waiting in your evidence inbox.</p><p><b>Maintenance due soon</b><br />3 events are scheduled in the next 7 days.</p></div>}</div><span className="user-avatar top-user">JM</span></div></header>
+  function handleAddProperty(p: Omit<PropertyRecord, "id">) {
+    const newId = `PROP-${100 + activeWorkspace.properties.length}`;
+    updateActiveWorkspace((ws) =>
+      appendAudit({ ...ws, properties: [{ id: newId, ...p }, ...ws.properties] }, "Added property", `${newId} · ${p.name}`)
+    );
+    setShowAddProperty(false);
+    notify(`Property "${p.name}" added to ${activeWorkspace.name}.`);
+  }
 
-      <div className="content-wrap">
-        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-mark"><Activity size={12} /></span> FIRE & LIFE-SAFETY ASSURANCE <span className="eyebrow-line" /></div><h1>{pageTitle}</h1><p className="page-subtitle">A clear view of what&apos;s due, what&apos;s documented, and what needs your attention.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={() => notify("Your portfolio report is being prepared.")}><Download size={15} /> Export report</button><button className="button button-primary" onClick={() => setShowUpload(true)}><Plus size={16} /> Add evidence</button></div></div>
+  function handleAddAsset(asset: Omit<AssetRecord, "id">) {
+    const newId = `AST-${200 + activeWorkspace.assets.length}`;
+    updateActiveWorkspace((ws) =>
+      appendAudit({ ...ws, assets: [{ id: newId, ...asset }, ...ws.assets] }, "Registered asset", `${asset.identifier} · ${asset.name}`)
+    );
+    notify(`Asset ${asset.identifier} registered.`);
+  }
 
-        {section !== "Evidence inbox" && section !== "Overview" ? renderWorkspace() : <><div className="scope-banner"><div className="scope-icon"><ShieldCheck size={17} /></div><div><strong>Evidence position across your portfolio</strong><span>24 properties <b>·</b> England <b>·</b> Updated just now</span></div><button className="scope-filter" onClick={() => notify("Portfolio filters are ready to connect to your property register.")}><SlidersHorizontal size={14} /> Filters <span className="filter-badge">2</span></button></div>
+  function handleAddContractor(c: Omit<ContractorRecord, "id" | "initials" | "color">) {
+    const words = c.name.trim().split(/\s+/);
+    const initials = words.slice(0, 2).map((w) => w[0]?.toUpperCase() || "").join("") || "CT";
+    const colors: ("violet" | "blue" | "orange")[] = ["violet", "blue", "orange"];
+    const color = colors[activeWorkspace.contractors.length % colors.length];
+    const newId = `CON-${10 + activeWorkspace.contractors.length}`;
 
-        <section className="metrics-grid" aria-label="Portfolio metrics">
-          <article className="metric-card"><div className="metric-top"><span className="metric-label">Evidence reviewed</span><span className="metric-icon mint"><FileCheck2 size={17} /></span></div><div className="metric-value">86<span className="metric-total"> / 104</span></div><div className="metric-bottom"><div className="metric-track"><i style={{ width: "83%" }} /></div><span>83% of expected records</span></div><div className="metric-trend trend-up"><ArrowUpRight size={13} /> 8.4% <span>vs last period</span></div></article>
-          <article className="metric-card"><div className="metric-top"><span className="metric-label">Overdue obligations</span><span className="metric-icon coral"><Clock3 size={17} /></span></div><div className="metric-value">7</div><div className="metric-bottom"><span className="metric-indicator"><i className="dot-coral" /> Across 5 properties</span></div><div className="metric-trend trend-down"><ArrowDownRight size={13} /> 2 fewer <span>than last period</span></div></article>
-          <article className="metric-card"><div className="metric-top"><span className="metric-label">Evidence to review</span><span className="metric-icon amber"><FolderOpen size={17} /></span></div><div className="metric-value">6</div><div className="metric-bottom"><span className="metric-indicator"><i className="dot-amber" /> Oldest waiting 2 days</span></div><div className="metric-trend trend-neutral"><span className="trend-dash" /> 3 received today</div></article>
-          <article className="metric-card"><div className="metric-top"><span className="metric-label">Open corrective actions</span><span className="metric-icon blue"><Wrench size={17} /></span></div><div className="metric-value">12</div><div className="metric-bottom"><span className="metric-indicator"><i className="dot-blue" /> 4 awaiting verification</span></div><div className="metric-trend trend-up"><ArrowDown size={13} /> 3 closed <span>this month</span></div></article>
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        { ...ws, contractors: [{ id: newId, ...c, initials, color }, ...ws.contractors] },
+        "Added contractor",
+        `${c.name}`
+      )
+    );
+    setShowAddContractor(false);
+    notify(`Contractor "${c.name}" added.`);
+  }
+
+  function handleToggleContractorCredentials(id: string) {
+    updateActiveWorkspace((ws) => {
+      const target = ws.contractors.find((c) => c.id === id);
+      const nextStatus = target?.credentialsStatus === "Reviewed" ? "Review due" : "Reviewed";
+      return appendAudit(
+        {
+          ...ws,
+          contractors: ws.contractors.map((c) => (c.id === id ? { ...c, credentialsStatus: nextStatus } : c)),
+        },
+        `Updated contractor credentials (${nextStatus})`,
+        target?.name || id
+      );
+    });
+    notify("Contractor credential review status updated.");
+  }
+
+  function handleAddObligation(o: {
+    propertyId: string;
+    type: string;
+    intervalLabel: string;
+    contractor: string;
+    dueDate: string;
+  }) {
+    const prop = activeWorkspace.properties.find((p) => p.id === o.propertyId);
+    const contractor = activeWorkspace.contractors.find((c) => c.name === o.contractor);
+    const newId = `WO-${1850 + activeWorkspace.obligations.length}`;
+    const today = "2026-12-06";
+    const status = o.dueDate < today ? "Overdue" : o.dueDate <= "2026-12-13" ? "Due soon" : "Upcoming";
+
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          obligations: [
+            {
+              id: newId,
+              propertyId: o.propertyId,
+              property: prop?.name || "Unassigned",
+              type: o.type,
+              intervalLabel: o.intervalLabel,
+              contractor: o.contractor,
+              dueDate: o.dueDate,
+              dueLabel: `Due ${o.dueDate}`,
+              status,
+              initials: contractor?.initials || "CT",
+              color: contractor?.color || "blue",
+            },
+            ...ws.obligations,
+          ],
+        },
+        "Configured obligation",
+        `${newId} · ${o.type}`
+      )
+    );
+    setShowAddObligation(false);
+    notify(`Scheduled obligation ${newId} added.`);
+  }
+
+  function handleMarkObligationCompleted(id: string) {
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          obligations: ws.obligations.map((o) =>
+            o.id === id ? { ...o, status: "Completed", dueLabel: "Logged today" } : o
+          ),
+        },
+        "Logged scheduled service",
+        id
+      )
+    );
+    notify(`Obligation ${id} marked completed. Attach contractor report when received.`);
+  }
+
+  function handleAddAction(a: {
+    title: string;
+    sourceFinding: string;
+    propertyId: string;
+    contractor: string;
+    priority: ActionPriority;
+    targetDate: string;
+  }) {
+    const prop = activeWorkspace.properties.find((p) => p.id === a.propertyId);
+    const newId = `ACT-${100 + activeWorkspace.actions.length}`;
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          actions: [
+            {
+              id: newId,
+              title: a.title,
+              sourceFinding: a.sourceFinding,
+              propertyId: a.propertyId,
+              property: prop?.name || "Unassigned",
+              contractor: a.contractor,
+              priority: a.priority,
+              status: "Open",
+              targetDate: a.targetDate,
+            },
+            ...ws.actions,
+          ],
+        },
+        "Created corrective action",
+        `${newId} · ${a.title}`
+      )
+    );
+    setShowAddAction(false);
+    notify(`Corrective action ${newId} created.`);
+  }
+
+  function handleUpdateAction(id: string, status: ActionStatus, verificationNote: string) {
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          actions: ws.actions.map((a) => (a.id === id ? { ...a, status, verificationNote } : a)),
+        },
+        `Updated action (${status})`,
+        id
+      )
+    );
+    setSelectedActionId(null);
+    notify(`Action ${id} updated to "${status}".`);
+  }
+
+  function handleCreatePack(packData: Omit<EvidencePack, "id" | "createdAt" | "manifestHash">) {
+    const newId = `PCK-${Date.now().toString().slice(-6)}`;
+    const newPack: EvidencePack = {
+      ...packData,
+      id: newId,
+      createdAt: "Just now",
+      manifestHash: `sha256:${crypto.randomUUID().replace(/-/g, "").slice(0, 32)}`,
+    };
+    updateActiveWorkspace((ws) =>
+      appendAudit({ ...ws, packs: [newPack, ...ws.packs] }, "Generated evidence pack", `${newPack.title}`)
+    );
+    setShowCreatePack(false);
+    notify(`Evidence pack "${newPack.title}" generated.`);
+  }
+
+  function handleExportPortfolioCsv() {
+    const header = ["Record Type", "ID", "Property", "Title / File", "Contractor", "Date / Due", "Status"];
+    const rows = [
+      ...activeWorkspace.obligations.map((o) => ["Obligation", o.id, o.property, o.type, o.contractor, o.dueDate, o.status]),
+      ...activeWorkspace.evidence.map((e) => ["Evidence", e.id, e.property, e.name, e.contractor, e.date, e.status]),
+      ...activeWorkspace.actions.map((a) => ["Action", a.id, a.property, a.title, a.contractor, a.targetDate, a.status]),
+    ];
+    const csv = [header, ...rows].map((r) => r.map((cell) => sanitizeCsvCell(cell)).join(",")).join("\n");
+    downloadFile(`${activeWorkspace.name.toLowerCase().replace(/\s+/g, "-")}-assurance-report.csv`, csv, "text/csv;charset=utf-8");
+    notify("Downloaded portfolio assurance CSV report.");
+  }
+
+  function handleExportPackJson(pack: EvidencePack) {
+    const prop = activeWorkspace.properties.find((p) => p.name === pack.property);
+    const bundle = {
+      pack,
+      organisation: activeWorkspace.name,
+      disclaimer: "Supporting evidence bundle only. Not an official statutory certification or compliance verdict.",
+      property: prop || null,
+      assets: prop ? activeWorkspace.assets.filter((a) => a.propertyId === prop.id) : [],
+      obligations: prop ? activeWorkspace.obligations.filter((o) => o.propertyId === prop.id) : [],
+      evidence: prop
+        ? activeWorkspace.evidence
+            .filter((e) => e.propertyId === prop.id)
+            .map((e) => ({ id: e.id, name: e.name, sha256: e.sha256, status: e.status, reviewedBy: e.reviewedBy }))
+        : [],
+      actions: prop ? activeWorkspace.actions.filter((a) => a.propertyId === prop.id) : [],
+    };
+    downloadFile(`${pack.id.toLowerCase()}-manifest.json`, JSON.stringify(bundle, null, 2), "application/json");
+    notify(`Downloaded manifest bundle for ${pack.title}.`);
+  }
+
+  function handleExportPackCsv(pack: EvidencePack) {
+    const prop = activeWorkspace.properties.find((p) => p.name === pack.property);
+    const items = prop ? activeWorkspace.evidence.filter((e) => e.propertyId === prop.id) : activeWorkspace.evidence;
+    const csv = [
+      ["Pack ID", "Property", "Document ID", "Filename", "SHA-256", "Status", "Reviewed By"],
+      ...items.map((e) => [pack.id, e.property, e.id, e.name, e.sha256, e.status, e.reviewedBy || "Pending"]),
+    ]
+      .map((r) => r.map((c) => sanitizeCsvCell(c)).join(","))
+      .join("\n");
+    downloadFile(`${pack.id.toLowerCase()}-summary.csv`, csv, "text/csv;charset=utf-8");
+    notify(`Downloaded CSV summary for ${pack.title}.`);
+  }
+
+  function handleUpdateSettings(nextSettings: EscalationSettings) {
+    updateActiveWorkspace((ws) => appendAudit({ ...ws, settings: nextSettings }, "Updated workspace rules", "Escalation & review controls"));
+    notify("Workspace assurance rules saved.");
+  }
+
+  function handleResetDemo() {
+    localStorage.removeItem(STORAGE_KEY);
+    setWorkspaces(initialWorkspaces);
+    setActiveOrgId(initialWorkspaces[0].id);
+    notify("Sample portfolio data restored.");
+  }
+
+  const reviewingEvidence = activeWorkspace.evidence.find((e) => e.id === reviewingEvidenceId) || null;
+  const selectedProperty = activeWorkspace.properties.find((p) => p.id === selectedPropertyId) || null;
+  const selectedAction = activeWorkspace.actions.find((a) => a.id === selectedActionId) || null;
+  const selectedContractor = activeWorkspace.contractors.find((c) => c.id === selectedContractorId) || null;
+
+  const pageTitle = section === "Overview" ? "Portfolio overview" : section;
+
+  function renderMainContent() {
+    if (section === "Properties & sites") {
+      return (
+        <PropertiesView
+          workspace={activeWorkspace}
+          onSelectProperty={(p) => setSelectedPropertyId(p.id)}
+          onOpenAddProperty={() => setShowAddProperty(true)}
+        />
+      );
+    }
+    if (section === "Contractors") {
+      return (
+        <ContractorsView
+          workspace={activeWorkspace}
+          onSelectContractor={(c) => setSelectedContractorId(c.id)}
+          onOpenAddContractor={() => setShowAddContractor(true)}
+        />
+      );
+    }
+    if (section === "Maintenance calendar") {
+      return (
+        <CalendarView
+          workspace={activeWorkspace}
+          onOpenAddObligation={() => setShowAddObligation(true)}
+          onMarkObligationCompleted={handleMarkObligationCompleted}
+          onUploadForObligation={(item) => {
+            setUploadObligation(item);
+            setShowUpload(true);
+          }}
+          onExportCalendar={handleExportPortfolioCsv}
+        />
+      );
+    }
+    if (section === "Findings & actions") {
+      return (
+        <ActionsView
+          workspace={activeWorkspace}
+          onSelectAction={(a) => setSelectedActionId(a.id)}
+          onOpenNewAction={() => setShowAddAction(true)}
+        />
+      );
+    }
+    if (section === "Evidence packs") {
+      return (
+        <EvidencePacksView
+          workspace={activeWorkspace}
+          onOpenCreatePack={() => setShowCreatePack(true)}
+          onExportPackJson={handleExportPackJson}
+          onExportPackCsv={handleExportPackCsv}
+        />
+      );
+    }
+    if (section === "Analytics & reports") {
+      return <AnalyticsView workspace={activeWorkspace} onExportPortfolioCsv={handleExportPortfolioCsv} />;
+    }
+    if (section === "Settings") {
+      return (
+        <SettingsView
+          workspace={activeWorkspace}
+          onUpdateSettings={handleUpdateSettings}
+          onResetDemo={handleResetDemo}
+        />
+      );
+    }
+
+    const showOverviewUpper = section === "Overview";
+
+    return (
+      <>
+        {showOverviewUpper && (
+          <>
+            <div className="scope-banner">
+              <div className="scope-icon">
+                <ShieldCheck size={17} />
+              </div>
+              <div>
+                <strong>Evidence position across your portfolio</strong>
+                <span>
+                  {activeWorkspace.properties.length} properties <b>·</b> {activeWorkspace.jurisdiction} <b>·</b>{" "}
+                  Records reviewed separately from compliance decisions
+                </span>
+              </div>
+              <button
+                type="button"
+                className={`scope-filter ${showFiltersBar ? "scope-filter-active" : ""}`}
+                onClick={() => setShowFiltersBar(!showFiltersBar)}
+              >
+                <SlidersHorizontal size={14} /> Filters{" "}
+                {portfolioPropertyFilter !== "All" && <span className="filter-badge">1</span>}
+              </button>
+            </div>
+
+            {showFiltersBar && (
+              <div className="portfolio-filter-strip">
+                <label className="field-label inline-select">
+                  Filter by property
+                  <select
+                    value={portfolioPropertyFilter}
+                    onChange={(e) => setPortfolioPropertyFilter(e.target.value)}
+                  >
+                    <option value="All">All properties ({activeWorkspace.properties.length})</option>
+                    {activeWorkspace.properties.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {portfolioPropertyFilter !== "All" && (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => setPortfolioPropertyFilter("All")}
+                  >
+                    Clear filter
+                  </button>
+                )}
+              </div>
+            )}
+
+            <section className="metrics-grid" aria-label="Portfolio metrics">
+              <article className="metric-card">
+                <div className="metric-top">
+                  <span className="metric-label">Evidence reviewed</span>
+                  <span className="metric-icon mint">
+                    <FileCheck2 size={18} />
+                  </span>
+                </div>
+                <div className="metric-value num-cell">
+                  {acceptedCount}
+                  <span className="metric-total"> / {totalEvidenceCount}</span>
+                </div>
+                <div className="metric-footer">
+                  <div className="metric-bottom">
+                    <div className="metric-track">
+                      <i style={{ width: `${coveragePct}%` }} />
+                    </div>
+                    <span className="num-cell">{coveragePct}% accepted</span>
+                  </div>
+                  <div className="metric-trend trend-up">
+                    <ArrowUpRight size={14} /> Human verified
+                  </div>
+                </div>
+              </article>
+
+              <article className="metric-card">
+                <div className="metric-top">
+                  <span className="metric-label">Overdue obligations</span>
+                  <span className="metric-icon coral">
+                    <Clock3 size={18} />
+                  </span>
+                </div>
+                <div className="metric-value num-cell">{overdueCount}</div>
+                <div className="metric-footer">
+                  <div className="metric-bottom">
+                    <span className="metric-indicator">Configured site schedules</span>
+                  </div>
+                  <div className="metric-trend trend-down">
+                    <ArrowDownRight size={14} /> Tracked daily
+                  </div>
+                </div>
+              </article>
+
+              <article className="metric-card">
+                <div className="metric-top">
+                  <span className="metric-label">Evidence to review</span>
+                  <span className="metric-icon amber">
+                    <FolderOpen size={18} />
+                  </span>
+                </div>
+                <div className="metric-value num-cell">{needsReviewCount}</div>
+                <div className="metric-footer">
+                  <div className="metric-bottom">
+                    <span className="metric-indicator">Awaiting sign-off</span>
+                  </div>
+                  <div className="metric-trend trend-neutral">Original files preserved</div>
+                </div>
+              </article>
+
+              <article className="metric-card">
+                <div className="metric-top">
+                  <span className="metric-label">Open corrective actions</span>
+                  <span className="metric-icon blue">
+                    <Wrench size={18} />
+                  </span>
+                </div>
+                <div className="metric-value num-cell">{openActionsList.length}</div>
+                <div className="metric-footer">
+                  <div className="metric-bottom">
+                    <span className="metric-indicator num-cell">
+                      {awaitingVerificationCount} awaiting verification
+                    </span>
+                  </div>
+                  <div className="metric-trend trend-up num-cell">
+                    <ArrowDown size={14} /> {closedActionsCount} closed
+                  </div>
+                </div>
+              </article>
+            </section>
+
+            <section className="main-grid">
+              <article className="panel activity-panel">
+                <div className="panel-heading">
+                  <div>
+                    <div className="panel-kicker">Portfolio activity</div>
+                    <h2>Evidence over time</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="select-button"
+                    onClick={() =>
+                      setPeriod(period === "Last 7 months" ? "Last 30 days" : "Last 7 months")
+                    }
+                  >
+                    {period}
+                    <ChevronDown size={14} />
+                  </button>
+                </div>
+                <div className="chart-summary">
+                  <strong className="num-cell">{period === "Last 7 months" ? 486 : 118}</strong>
+                  <span>records received</span>
+                  <span className="summary-sep">·</span>
+                  <span>
+                    of which <b className="num-cell">{period === "Last 7 months" ? 391 : 96} reviewed</b>
+                  </span>
+                  <span className="chart-change num-cell">
+                    <ArrowUpRight size={13} /> {period === "Last 7 months" ? "12.6%" : "8.2%"}
+                  </span>
+                </div>
+                <div className="chart">
+                  <div className="chart-y num-cell">
+                    <span>100</span>
+                    <span>75</span>
+                    <span>50</span>
+                    <span>25</span>
+                    <span>0</span>
+                  </div>
+                  <div className="chart-plot">
+                    <div className="chart-gridlines">
+                      <i />
+                      <i />
+                      <i />
+                      <i />
+                      <i />
+                    </div>
+                    <div className="bar-groups">
+                      {chartData.map((item) => (
+                        <div className="bar-group" key={item.month} title={`${item.month}: ${item.received} received, ${item.reviewed} reviewed`}>
+                          <div className="bar-pair">
+                            <i className="bar received" style={{ height: `${item.received}%` }} />
+                            <i className="bar reviewed" style={{ height: `${item.reviewed}%` }} />
+                          </div>
+                          <span>{item.month}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="chart-legend">
+                  <span>
+                    <i className="legend-dot received-dot" /> Received
+                  </span>
+                  <span>
+                    <i className="legend-dot reviewed-dot" /> Reviewed
+                  </span>
+                  <span className="chart-note">Historical trend series</span>
+                </div>
+              </article>
+
+              <article className="panel attention-panel">
+                <div className="panel-heading">
+                  <div>
+                    <div className="panel-kicker">Needs attention</div>
+                    <h2>Priority overview</h2>
+                  </div>
+                  <IconButton label="Open analytics" onClick={() => setSection("Analytics & reports")}>
+                    <MoreHorizontal size={18} />
+                  </IconButton>
+                </div>
+                <div className="attention-list">
+                  <button type="button" onClick={() => setSection("Maintenance calendar")}>
+                    <span className="attention-icon red">
+                      <Clock3 size={16} />
+                    </span>
+                    <span className="attention-copy">
+                      <strong>Overdue maintenance</strong>
+                      <small>Needs a follow-up</small>
+                    </span>
+                    <b className="attention-number red-text num-cell">{overdueCount}</b>
+                    <ChevronRight size={15} />
+                  </button>
+                  <button type="button" onClick={() => setSection("Evidence inbox")}>
+                    <span className="attention-icon gold">
+                      <FileText size={16} />
+                    </span>
+                    <span className="attention-copy">
+                      <strong>Evidence awaiting review</strong>
+                      <small>In the inbox</small>
+                    </span>
+                    <b className="attention-number gold-text num-cell">{needsReviewCount}</b>
+                    <ChevronRight size={15} />
+                  </button>
+                  <button type="button" onClick={() => setSection("Findings & actions")}>
+                    <span className="attention-icon blue-soft">
+                      <Wrench size={16} />
+                    </span>
+                    <span className="attention-copy">
+                      <strong>Open corrective actions</strong>
+                      <small>Track through closure</small>
+                    </span>
+                    <b className="attention-number blue-text num-cell">{openActionsList.length}</b>
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+                <div className="attention-footer">
+                  <div className="priority-avatars">
+                    {activeWorkspace.contractors.slice(0, 3).map((c) => (
+                      <Avatar key={c.id} initials={c.initials} color={c.color} />
+                    ))}
+                  </div>
+                  <span>{activeWorkspace.contractors.length} external service providers</span>
+                </div>
+              </article>
+            </section>
+
+            <section className="panel work-panel">
+              <div className="panel-heading work-heading">
+                <div>
+                  <div className="panel-kicker">Upcoming obligations</div>
+                  <h2>
+                    Maintenance schedule <span className="heading-count">{filteredObligations.length}</span>
+                  </h2>
+                  <p>Configured service events and their current evidence status.</p>
+                </div>
+                <button type="button" className="text-link" onClick={() => setSection("Maintenance calendar")}>
+                  View calendar <ArrowRight size={15} />
+                </button>
+              </div>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Property / Reference</th>
+                      <th>Service</th>
+                      <th>Responsible contractor</th>
+                      <th>Due date</th>
+                      <th>Status</th>
+                      <th>
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredObligations.slice(0, 5).map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          <div className="property-cell">
+                            <span className="property-icon">
+                              <Building2 size={15} />
+                            </span>
+                            <span>
+                              <strong>{item.property}</strong>
+                              <small>{item.id}</small>
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="service-cell">{item.type}</span>
+                        </td>
+                        <td>
+                          <div className="contractor-cell">
+                            <Avatar initials={item.initials} color={item.color} />
+                            <span>{item.contractor}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={item.status === "Overdue" ? "due-overdue" : "due-normal"}>
+                            {item.dueLabel}
+                          </span>
+                        </td>
+                        <td>
+                          <StatusPill status={item.status} />
+                        </td>
+                        <td>
+                          {item.status !== "Completed" ? (
+                            <button
+                              type="button"
+                              className="review-button"
+                              onClick={() => {
+                                setUploadObligation(item);
+                                setShowUpload(true);
+                              }}
+                            >
+                              Add record <ArrowRight size={13} />
+                            </button>
+                          ) : (
+                            <span className="accepted-check">
+                              <Check size={15} />
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+
+        <section className="panel evidence-panel">
+          <div className="panel-heading work-heading">
+            <div>
+              <div className="panel-kicker">Universal evidence inbox</div>
+              <h2>
+                {section === "Evidence inbox" ? "All submitted records" : "Recently received"}{" "}
+                <span className="heading-count">{needsReviewCount}</span>
+              </h2>
+              <p>Documents from external contractors remain separate from accepted evidence until verified.</p>
+            </div>
+            <div className="evidence-actions">
+              <label className="search-box">
+                <Search size={16} />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search evidence"
+                />
+              </label>
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                onClick={() => {
+                  setUploadObligation(null);
+                  setShowUpload(true);
+                }}
+              >
+                <Upload size={15} /> Upload
+              </button>
+            </div>
+          </div>
+
+          <div className="filter-bar">
+            {(["All", "Needs review", "Accepted as evidence", "Rejected"] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`seg-btn ${evidenceFilter === st ? "seg-active" : ""}`}
+                onClick={() => setEvidenceFilter(st)}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Document</th>
+                  <th>Property</th>
+                  <th>Submitted by</th>
+                  <th>Received</th>
+                  <th>Status</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredEvidence.map((item) => (
+                  <tr key={item.id} className="clickable-row" onClick={() => setReviewingEvidenceId(item.id)}>
+                    <td>
+                      <div className="document-cell">
+                        <span className={`file-type file-${item.kind.toLowerCase()}`}>{item.kind}</span>
+                        <span>
+                          <strong>{item.name}</strong>
+                          <small>{item.id}</small>
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="service-cell">{item.property}</span>
+                    </td>
+                    <td>
+                      <div className="contractor-cell">
+                        <span className="submitter-icon">
+                          <Users size={13} />
+                        </span>
+                        <span>{item.contractor}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="received-date num-cell">{item.date}</span>
+                    </td>
+                    <td>
+                      <StatusPill status={item.status} />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="review-button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setReviewingEvidenceId(item.id);
+                        }}
+                      >
+                        {item.status === "Needs review" ? "Review" : "Inspect"} <ArrowRight size={13} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {filteredEvidence.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="empty-state">
+                      No evidence matches your current filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="panel-bottom">
+            <span>
+              Showing <strong className="num-cell">{filteredEvidence.length}</strong> documents{" "}
+              <span className="demo-note">· Original files remain unchanged</span>
+            </span>
+            {section !== "Evidence inbox" && (
+              <button type="button" className="text-link" onClick={() => setSection("Evidence inbox")}>
+                Open full inbox <ArrowRight size={14} />
+              </button>
+            )}
+          </div>
         </section>
+      </>
+    );
+  }
 
-        <section className="main-grid">
-          <article className="panel activity-panel"><div className="panel-heading"><div><div className="panel-kicker">PORTFOLIO ACTIVITY</div><h2>Evidence over time</h2></div><button className="select-button" onClick={() => setPeriod(period === "Last 7 months" ? "Last 30 days" : "Last 7 months")}>{period}<ChevronDown size={14} /></button></div><div className="chart-summary"><strong>486</strong><span>records received</span><span className="summary-sep">·</span><span>of which <b>391 reviewed</b></span><span className="chart-change"><ArrowUpRight size={13} /> 12.6%</span></div><div className="chart"><div className="chart-y"><span>100</span><span>75</span><span>50</span><span>25</span><span>0</span></div><div className="chart-plot"><div className="chart-gridlines"><i /><i /><i /><i /><i /></div><div className="bar-groups">{chartData.map((item) => <div className="bar-group" key={item.month}><div className="bar-pair"><i className="bar received" style={{ height: `${item.received}%` }} /><i className="bar reviewed" style={{ height: `${item.reviewed}%` }} /></div><span>{item.month}</span></div>)}</div></div></div><div className="chart-legend"><span><i className="legend-dot received-dot" /> Received</span><span><i className="legend-dot reviewed-dot" /> Reviewed</span><span className="chart-note">Illustrative workspace data</span></div></article>
-          <article className="panel attention-panel"><div className="panel-heading"><div><div className="panel-kicker">NEEDS ATTENTION</div><h2>Priority overview</h2></div><IconButton label="More options" onClick={() => notify("Priority view options.")}><MoreHorizontal size={18} /></IconButton></div><div className="attention-list"><button onClick={() => setSection("Maintenance calendar")}><span className="attention-icon red"><Clock3 size={16} /></span><span className="attention-copy"><strong>Overdue maintenance</strong><small>Needs a follow-up</small></span><b className="attention-number red-text">7</b><ChevronRight size={15} /></button><button onClick={() => setSection("Evidence inbox")}><span className="attention-icon gold"><FileText size={16} /></span><span className="attention-copy"><strong>Evidence awaiting review</strong><small>In the inbox</small></span><b className="attention-number gold-text">6</b><ChevronRight size={15} /></button><button onClick={() => setSection("Findings & actions")}><span className="attention-icon blue-soft"><Wrench size={16} /></span><span className="attention-copy"><strong>Actions past target date</strong><small>Follow up with owner</small></span><b className="attention-number blue-text">3</b><ChevronRight size={15} /></button></div><div className="attention-footer"><div className="priority-avatars"><Avatar initials="AF" color="violet" /><Avatar initials="NC" color="blue" /><Avatar initials="SG" color="orange" /><span>+2</span></div><span>Items across 5 properties</span></div></article>
-        </section>
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+        <div className="brand">
+          <span className="brand-mark">
+            <Flame size={20} strokeWidth={2.3} />
+          </span>
+          <span className="brand-name">
+            sajag<span>ops</span>
+          </span>
+          <button
+            type="button"
+            className="mobile-close icon-button"
+            onClick={() => setMobileNav(false)}
+            aria-label="Close menu"
+          >
+            <X size={17} />
+          </button>
+        </div>
 
-        <section className="panel work-panel"><div className="panel-heading work-heading"><div><div className="panel-kicker">UPCOMING OBLIGATIONS</div><h2>Maintenance schedule <span className="heading-count">{work.length}</span></h2><p>Configured service events and their current evidence status.</p></div><button className="text-link" onClick={() => setSection("Maintenance calendar")}>View calendar <ArrowRight size={14} /></button></div><div className="table-scroll"><table><thead><tr><th>PROPERTY / REFERENCE</th><th>SERVICE</th><th>RESPONSIBLE CONTRACTOR</th><th>DUE DATE</th><th>STATUS</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{work.map((item) => <tr key={item.id}><td><div className="property-cell"><span className="property-icon"><Building2 size={15} /></span><span><strong>{item.property}</strong><small>{item.id}</small></span></div></td><td><span className="service-cell">{item.type}</span></td><td><div className="contractor-cell"><Avatar initials={item.initials} color={item.color} /><span>{item.contractor}</span></div></td><td><span className={item.status === "Overdue" ? "due-overdue" : "due-normal"}>{item.due}</span></td><td><StatusPill status={item.status} /></td><td><button className="row-action" title="Mark followed up" aria-label={`Mark ${item.id} followed up`} onClick={() => completeWork(item.id)}><MoreHorizontal size={17} /></button></td></tr>)}</tbody></table></div><div className="panel-bottom"><span>Showing <strong>{work.length}</strong> of 18 scheduled events <span className="demo-note">· Sample data</span></span><button className="pagination-button" onClick={() => notify("Showing the first page of scheduled events.")}><ChevronLeft size={15} /><span>1</span><span>2</span><span>3</span><ChevronRight size={15} /></button></div></section>
+        <div className="org-switch-wrap">
+          <button
+            type="button"
+            className="org-switch"
+            onClick={() => setShowOrgMenu(!showOrgMenu)}
+            aria-expanded={showOrgMenu}
+          >
+            <span className="org-avatar">{activeWorkspace.shortCode}</span>
+            <span className="org-copy">
+              <strong>{activeWorkspace.name}</strong>
+              <small>{activeWorkspace.planLabel}</small>
+            </span>
+            <ChevronDown size={15} className="muted-icon" />
+          </button>
+          {showOrgMenu && (
+            <div className="org-menu">
+              {workspaces.map((ws) => (
+                <button
+                  key={ws.id}
+                  type="button"
+                  className={ws.id === activeWorkspace.id ? "org-menu-active" : ""}
+                  onClick={() => {
+                    setActiveOrgId(ws.id);
+                    setPortfolioPropertyFilter("All");
+                    setShowOrgMenu(false);
+                    notify(`Switched workspace to ${ws.name}.`);
+                  }}
+                >
+                  <span className="org-avatar small-avatar">{ws.shortCode}</span>
+                  <span>
+                    <strong>{ws.name}</strong>
+                    <small>{ws.properties.length} sites · {ws.jurisdiction}</small>
+                  </span>
+                  {ws.id === activeWorkspace.id && <Check size={14} />}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
-        <section className="panel evidence-panel"><div className="panel-heading work-heading"><div><div className="panel-kicker">UNIVERSAL EVIDENCE INBOX</div><h2>Recently received <span className="heading-count">{evidence.filter((item) => item.status === "Needs review").length}</span></h2><p>Documents from your contractors, ready to be matched and reviewed.</p></div><div className="evidence-actions"><label className="search-box"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search evidence" /></label><button className="button button-secondary button-small" onClick={() => setShowUpload(true)}><Upload size={14} /> Upload</button></div></div><div className="table-scroll"><table><thead><tr><th>DOCUMENT</th><th>PROPERTY</th><th>SUBMITTED BY</th><th>RECEIVED</th><th>STATUS</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{filteredEvidence.map((item) => <tr key={item.id}><td><div className="document-cell"><span className={`file-type file-${item.kind.toLowerCase()}`}>{item.kind}</span><span><strong>{item.name}</strong><small>{item.id}</small></span></div></td><td><span className="service-cell">{item.property}</span></td><td><div className="contractor-cell"><span className="submitter-icon"><Users size={13} /></span><span>{item.contractor}</span></div></td><td><span className="received-date">{item.date}</span></td><td><StatusPill status={item.status} /></td><td>{item.status === "Needs review" ? <button className="review-button" onClick={() => acceptEvidence(item.id)}>Review <ArrowRight size={13} /></button> : <span className="accepted-check"><Check size={15} /></span>}</td></tr>)}{filteredEvidence.length === 0 && <tr><td colSpan={6} className="empty-state">No evidence matches “{query}”.</td></tr>}</tbody></table></div><div className="panel-bottom"><span>Showing <strong>{filteredEvidence.length}</strong> documents <span className="demo-note">· Original files remain unchanged</span></span><button className="text-link" onClick={() => setSection("Evidence inbox")}>Open inbox <ArrowRight size={14} /></button></div></section>
+        <div className="sidebar-scroll">
+          {navSections.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <div className="nav-label">{group.label}</div>
+              {group.items.map(({ label, icon: Icon, count }) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`nav-item ${section === label ? "nav-active" : ""}`}
+                  onClick={() => {
+                    setSection(label);
+                    setMobileNav(false);
+                  }}
+                >
+                  <Icon size={17} strokeWidth={1.8} />
+                  <span>{label}</span>
+                  {count !== undefined && <span className="nav-count num-cell">{count}</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+          <div className="nav-group">
+            <div className="nav-label">Preferences</div>
+            <button
+              type="button"
+              className={`nav-item ${section === "Settings" ? "nav-active" : ""}`}
+              onClick={() => {
+                setSection("Settings");
+                setMobileNav(false);
+              }}
+            >
+              <Settings2 size={17} strokeWidth={1.8} />
+              <span>Settings</span>
+            </button>
+          </div>
+        </div>
 
-        </>}
-        <footer className="app-footer"><span>SAJAGOPS <i>·</i> Evidence and accountability for every site.</span><span><MapPin size={13} /> England workspace <i>·</i> All times GMT</span></footer>
-      </div>
-    </main>
+        <div className="sidebar-bottom">
+          <div className="plan-card">
+            <div className="plan-card-head">
+              <div className="plan-icon">
+                <UserPlus size={15} />
+              </div>
+              <strong>Contractor onboarding</strong>
+            </div>
+            <p>Invite providers so inspection reports flow directly into your inbox.</p>
+            <button type="button" onClick={() => setShowAddContractor(true)}>
+              Invite a contractor <ArrowRight size={14} />
+            </button>
+          </div>
+          <button type="button" className="help-link" onClick={() => setShowHelp(true)}>
+            <LifeBuoy size={16} /> Assurance guide <ArrowUpRight size={14} />
+          </button>
+          <div className="profile-row">
+            <span className="user-avatar">MS</span>
+            <span className="profile-copy">
+              <strong>Md Shabbir Mia</strong>
+              <small title="shabbirmia520@gmail.com">shabbirmia520@gmail.com</small>
+            </span>
+            <IconButton label="Workspace settings" onClick={() => setSection("Settings")}>
+              <MoreHorizontal size={18} className="muted-icon" />
+            </IconButton>
+          </div>
+        </div>
+      </aside>
 
-    {showUpload && <div className="modal-backdrop" onClick={() => setShowUpload(false)}><section className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-title" onClick={(event) => event.stopPropagation()}><button className="modal-close icon-button" aria-label="Close upload" onClick={() => setShowUpload(false)}><X size={18} /></button><div className="modal-icon"><Upload size={19} /></div><h2 id="upload-title">Add evidence</h2><p>Upload a contractor report or service record to your evidence inbox.</p><button className="drop-zone" onClick={() => fileRef.current?.click()}><span className="drop-icon"><FileText size={19} /></span><strong>Choose a file to upload</strong><small>PDF, JPG, PNG, DOCX, XLSX or CSV · 20 MB max</small><span className="button button-primary button-small">Browse files</span></button><input ref={fileRef} className="sr-only" type="file" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.csv" onChange={(event) => addFile(event.target.files?.[0])} /><div className="upload-note"><ShieldCheck size={14} /> Your original document is preserved for review.</div><button className="cancel-button" onClick={() => setShowUpload(false)}>Cancel</button></section></div>}
-    {toast && <div className="toast"><Check size={16} /> {toast}</div>}
-  </div>;
+      <main className="main-area">
+        <header className="topbar">
+          <div className="breadcrumbs">
+            <button
+              type="button"
+              className="mobile-menu icon-button"
+              aria-label="Open menu"
+              onClick={() => setMobileNav(true)}
+            >
+              <Menu size={19} />
+            </button>
+            <span>{activeWorkspace.name}</span>
+            <ChevronRight size={14} />
+            <strong>{pageTitle}</strong>
+          </div>
+          <div className="topbar-right">
+            <IconButton label="Assurance guide" onClick={() => setShowHelp(true)}>
+              <CircleHelp size={18} />
+            </IconButton>
+            <div className="notification-wrap">
+              <IconButton label="Notifications" onClick={() => setShowNotifications(!showNotifications)}>
+                <Bell size={18} />
+                {(needsReviewCount > 0 || overdueCount > 0) && <i className="notification-dot" />}
+              </IconButton>
+              {showNotifications && (
+                <div className="notification-popover">
+                  <strong>Notifications</strong>
+                  <button
+                    type="button"
+                    className="notif-item"
+                    onClick={() => {
+                      setSection("Evidence inbox");
+                      setShowNotifications(false);
+                    }}
+                  >
+                    <b>{needsReviewCount} items need review</b>
+                    <span>Submitted contractor records awaiting human verification.</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="notif-item"
+                    onClick={() => {
+                      setSection("Maintenance calendar");
+                      setShowNotifications(false);
+                    }}
+                  >
+                    <b>{overdueCount} overdue obligation{overdueCount === 1 ? "" : "s"}</b>
+                    <span>Review configured property schedules and follow up.</span>
+                  </button>
+                </div>
+              )}
+            </div>
+            <span className="user-avatar top-user" title="Md Shabbir Mia (shabbirmia520@gmail.com)">
+              MS
+            </span>
+          </div>
+        </header>
+
+        <div className="content-wrap">
+          <div className="page-heading">
+            <div>
+              <div className="eyebrow">
+                <span className="eyebrow-mark">
+                  <Activity size={13} />
+                </span>{" "}
+                Fire &amp; life-safety assurance <span className="eyebrow-line" />
+              </div>
+              <h1>{pageTitle}</h1>
+              <p className="page-subtitle">
+                Know what was due. Prove what was done. Close what wasn&apos;t.
+              </p>
+            </div>
+            <div className="heading-actions">
+              <button type="button" className="button button-secondary" onClick={handleExportPortfolioCsv}>
+                <Download size={16} /> Export report
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => {
+                  setUploadObligation(null);
+                  setShowUpload(true);
+                }}
+              >
+                <Plus size={16} /> Add evidence
+              </button>
+            </div>
+          </div>
+
+          {renderMainContent()}
+
+          <footer className="app-footer">
+            <span>
+              SajagOps <i>·</i> Evidence and accountability for every site.
+            </span>
+            <span>
+              <MapPin size={14} /> {activeWorkspace.jurisdiction} workspace <i>·</i> Audit-ready records
+            </span>
+          </footer>
+        </div>
+      </main>
+
+      {showUpload && (
+        <UploadEvidenceModal
+          workspace={activeWorkspace}
+          defaultObligation={uploadObligation}
+          onClose={() => {
+            setShowUpload(false);
+            setUploadObligation(null);
+          }}
+          onSubmit={handleUploadEvidence}
+        />
+      )}
+
+      {reviewingEvidence && (
+        <EvidenceReviewDrawer
+          item={reviewingEvidence}
+          onClose={() => setReviewingEvidenceId(null)}
+          onAccept={handleAcceptEvidence}
+          onReject={handleRejectEvidence}
+          onCreateAction={handleCreateActionFromEvidence}
+        />
+      )}
+
+      {selectedProperty && (
+        <PropertyDetailDrawer
+          property={selectedProperty}
+          assets={activeWorkspace.assets.filter((a) => a.propertyId === selectedProperty.id)}
+          obligations={activeWorkspace.obligations.filter((o) => o.propertyId === selectedProperty.id)}
+          onClose={() => setSelectedPropertyId(null)}
+          onAddAsset={handleAddAsset}
+        />
+      )}
+
+      {selectedAction && (
+        <ActionDetailDrawer
+          action={selectedAction}
+          onClose={() => setSelectedActionId(null)}
+          onUpdateAction={handleUpdateAction}
+        />
+      )}
+
+      {selectedContractor && (
+        <ContractorDetailDrawer
+          contractor={selectedContractor}
+          obligations={activeWorkspace.obligations}
+          onClose={() => setSelectedContractorId(null)}
+          onToggleCredentials={handleToggleContractorCredentials}
+        />
+      )}
+
+      {showAddProperty && (
+        <AddPropertyModal onClose={() => setShowAddProperty(false)} onSubmit={handleAddProperty} />
+      )}
+      {showAddContractor && (
+        <AddContractorModal onClose={() => setShowAddContractor(false)} onSubmit={handleAddContractor} />
+      )}
+      {showAddObligation && (
+        <AddObligationModal
+          workspace={activeWorkspace}
+          onClose={() => setShowAddObligation(false)}
+          onSubmit={handleAddObligation}
+        />
+      )}
+      {showAddAction && (
+        <AddActionModal
+          workspace={activeWorkspace}
+          onClose={() => setShowAddAction(false)}
+          onSubmit={handleAddAction}
+        />
+      )}
+      {showCreatePack && (
+        <CreatePackModal
+          workspace={activeWorkspace}
+          onClose={() => setShowCreatePack(false)}
+          onSubmit={handleCreatePack}
+        />
+      )}
+      {showHelp && <HelpGuideModal onClose={() => setShowHelp(false)} />}
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <Check size={16} /> {toast}
+        </div>
+      )}
+    </div>
+  );
 }
