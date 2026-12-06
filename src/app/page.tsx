@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, ArrowDown, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Building2,
   CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ClipboardCheck,
   Clock3, Download, FileCheck2, FileText, Flame, FolderOpen, LayoutDashboard, LifeBuoy,
-  ListFilter, MapPin, Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
+  MapPin, Menu, MoreHorizontal, Plus, Search, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Upload, Users, Wrench, X,
 } from "lucide-react";
 
@@ -85,14 +85,14 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useState(() => {
+  useEffect(() => {
     try {
       const savedEvidence = localStorage.getItem("sajagops.evidence.v1");
       const savedWork = localStorage.getItem("sajagops.work.v1");
       if (savedEvidence) setEvidence(JSON.parse(savedEvidence) as EvidenceItem[]);
       if (savedWork) setWork(JSON.parse(savedWork) as WorkItem[]);
     } catch { /* Ignore invalid local demo data and use fixtures. */ }
-  });
+  }, []);
 
   const filteredEvidence = useMemo(() => evidence.filter((item) => `${item.name} ${item.property} ${item.contractor} ${item.status}`.toLowerCase().includes(query.toLowerCase())), [evidence, query]);
 
@@ -145,7 +145,7 @@ export default function Home() {
       <header className="topbar"><div className="breadcrumbs"><button className="mobile-menu icon-button" aria-label="Open menu" onClick={() => setMobileNav(true)}><Menu size={19} /></button><span>Northstar Properties</span><ChevronRight size={14} /><strong>{pageTitle}</strong></div><div className="topbar-right"><span className="workspace-status"><span /> All systems operational</span><span className="topbar-divider" /><IconButton label="Help" onClick={() => notify("Help centre is coming soon.")}><CircleHelp size={18} /></IconButton><div className="notification-wrap"><IconButton label="Notifications" onClick={() => setShowNotifications(!showNotifications)}><Bell size={18} /><i className="notification-dot" /></IconButton>{showNotifications && <div className="notification-popover"><strong>Notifications</strong><p><b>2 items need review</b><br />New documents are waiting in your evidence inbox.</p><p><b>Maintenance due soon</b><br />3 events are scheduled in the next 7 days.</p></div>}</div><span className="user-avatar top-user">JM</span></div></header>
 
       <div className="content-wrap">
-        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-mark"><Activity size={12} /></span> FIRE & LIFE-SAFETY ASSURANCE <span className="eyebrow-line" /></div><h1>{pageTitle}</h1><p className="page-subtitle">A clear view of what's due, what's documented, and what needs your attention.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={() => notify("Your portfolio report is being prepared.")}><Download size={15} /> Export report</button><button className="button button-primary" onClick={() => setShowUpload(true)}><Plus size={16} /> Add evidence</button></div></div>
+        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-mark"><Activity size={12} /></span> FIRE & LIFE-SAFETY ASSURANCE <span className="eyebrow-line" /></div><h1>{pageTitle}</h1><p className="page-subtitle">A clear view of what&apos;s due, what&apos;s documented, and what needs your attention.</p></div><div className="heading-actions"><button className="button button-secondary" onClick={() => notify("Your portfolio report is being prepared.")}><Download size={15} /> Export report</button><button className="button button-primary" onClick={() => setShowUpload(true)}><Plus size={16} /> Add evidence</button></div></div>
 
         {section !== "Evidence inbox" && section !== "Overview" ? renderWorkspace() : <><div className="scope-banner"><div className="scope-icon"><ShieldCheck size={17} /></div><div><strong>Evidence position across your portfolio</strong><span>24 properties <b>·</b> England <b>·</b> Updated just now</span></div><button className="scope-filter" onClick={() => notify("Portfolio filters are ready to connect to your property register.")}><SlidersHorizontal size={14} /> Filters <span className="filter-badge">2</span></button></div>
 
