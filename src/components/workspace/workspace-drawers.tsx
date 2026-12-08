@@ -6,6 +6,7 @@ import type {
   ActionPriority,
   ActionStatus,
   AssetRecord,
+  BuildingRecord,
   ContractorRecord,
   CorrectiveAction,
   EvidenceItem,
@@ -292,39 +293,67 @@ export function EvidenceReviewDrawer({
 
 export function PropertyDetailDrawer({
   property,
+  buildings,
   assets,
   obligations,
   onClose,
   onAddAsset,
+  onAddBuilding,
 }: {
   property: PropertyRecord;
+  buildings: BuildingRecord[];
   assets: AssetRecord[];
   obligations: ObligationItem[];
   onClose: () => void;
-  onAddAsset: (asset: Omit<AssetRecord, "id">) => void;
+  onAddAsset: (asset: Omit<AssetRecord, "id" | "qrCodeValue">) => void;
+  onAddBuilding: (propertyId: string, name: string, floors: string[]) => void;
 }) {
   const [showAddAsset, setShowAddAsset] = useState(false);
+  const [showAddBuilding, setShowAddBuilding] = useState(false);
+  const [buildingName, setBuildingName] = useState("");
+  const [floorsText, setFloorsText] = useState("Ground Floor, 1st Floor, 2nd Floor");
+
   const [name, setName] = useState("");
-  const [category, setCategory] = useState("Fire alarm");
+  const [category, setCategory] = useState("Fire extinguisher");
   const [identifier, setIdentifier] = useState("");
+  const [building, setBuilding] = useState(buildings[0]?.name || "Main Building");
+  const [floor, setFloor] = useState(buildings[0]?.floors[0] || "Ground Floor");
+  const [locationDetail, setLocationDetail] = useState("");
   const [manufacturer, setManufacturer] = useState("");
   const [model, setModel] = useState("");
+
+  function submitBuilding(e: React.FormEvent) {
+    e.preventDefault();
+    if (!buildingName.trim()) return;
+    const floors = floorsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    onAddBuilding(property.id, buildingName.trim(), floors.length ? floors : ["Ground Floor"]);
+    setBuildingName("");
+    setShowAddBuilding(false);
+  }
 
   function submitAsset(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !identifier.trim()) return;
     onAddAsset({
       propertyId: property.id,
+      building: building.trim() || "Main Building",
+      floor: floor.trim() || "Ground Floor",
+      locationDetail: locationDetail.trim() || "Site register location",
       name: name.trim(),
       category,
-      identifier: identifier.trim(),
+      identifier: identifier.trim().toUpperCase(),
       manufacturer: manufacturer.trim() || "Unspecified",
       model: model.trim() || "Standard",
-      lastServiced: "Pending first record",
+      installedOn: new Date().toISOString().slice(0, 10),
+      lastServiced: "Pending first inspection",
       status: "Active",
     });
     setName("");
     setIdentifier("");
+    setLocationDetail("");
     setManufacturer("");
     setModel("");
     setShowAddAsset(false);
@@ -332,11 +361,58 @@ export function PropertyDetailDrawer({
 
   return (
     <Drawer
-      kicker={`PROPERTY PROFILE · ${property.id}`}
+      kicker={`SITE PROFILE · ${property.id}`}
       title={property.name}
       subtitle={`${property.type} · ${property.address} · ${property.jurisdiction}`}
       onClose={onClose}
     >
+      <div className="drawer-section">
+        <div className="section-label-row">
+          <h3>Buildings &amp; floors ({buildings.length})</h3>
+          <button
+            type="button"
+            className="button button-secondary button-small"
+            onClick={() => setShowAddBuilding(!showAddBuilding)}
+          >
+            {showAddBuilding ? "Close" : "+ Add building"}
+          </button>
+        </div>
+
+        {showAddBuilding && (
+          <form className="inline-card-form" onSubmit={submitBuilding}>
+            <label className="field-label">
+              Building name
+              <input
+                required
+                value={buildingName}
+                onChange={(e) => setBuildingName(e.target.value)}
+                placeholder="e.g. Dyeing Annex B"
+              />
+            </label>
+            <label className="field-label">
+              Floors (comma separated)
+              <input value={floorsText} onChange={(e) => setFloorsText(e.target.value)} />
+            </label>
+            <button type="submit" className="button button-primary button-small">
+              Save building
+            </button>
+          </form>
+        )}
+
+        <div className="extracted-list">
+          {buildings.map((b) => (
+            <div className="extracted-row" key={b.id}>
+              <div>
+                <strong>{b.name}</strong>
+                <small className="cell-sub">{b.floors.join(" · ")}</small>
+              </div>
+              <span className="extracted-prov num-cell">{b.floors.length} floors</span>
+            </div>
+          ))}
+          {buildings.length === 0 && <p className="drawer-helper">No buildings mapped yet.</p>}
+        </div>
+      </div>
+
       <div className="drawer-section">
         <div className="section-label-row">
           <h3>Registered assets ({assets.length})</h3>
@@ -359,27 +435,42 @@ export function PropertyDetailDrawer({
               <label className="field-label">
                 Category
                 <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <option>Fire extinguisher</option>
                   <option>Fire alarm</option>
-                  <option>Emergency lighting</option>
-                  <option>Extinguishers</option>
+                  <option>Exit &amp; emergency lighting</option>
+                  <option>Fire pump</option>
+                  <option>Hydrant &amp; hose reel</option>
                   <option>Sprinkler system</option>
                   <option>Smoke control</option>
-                  <option>Fire doors</option>
                 </select>
               </label>
             </div>
+            <div className="form-grid-2">
+              <label className="field-label">
+                Building
+                <input value={building} onChange={(e) => setBuilding(e.target.value)} />
+              </label>
+              <label className="field-label">
+                Floor
+                <input value={floor} onChange={(e) => setFloor(e.target.value)} />
+              </label>
+            </div>
+            <label className="field-label">
+              Exact location
+              <input value={locationDetail} onChange={(e) => setLocationDetail(e.target.value)} placeholder="Stairwell 1 wall" />
+            </label>
             <div className="form-grid-3">
               <label className="field-label">
                 Asset ID
-                <input required value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="FA-002" />
+                <input required value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="FA-GZP-002" />
               </label>
               <label className="field-label">
                 Manufacturer
-                <input value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} placeholder="Advanced" />
+                <input value={manufacturer} onChange={(e) => setManufacturer(e.target.value)} placeholder="Honeywell" />
               </label>
               <label className="field-label">
                 Model
-                <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="MxPro 5" />
+                <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="ZX5Se" />
               </label>
             </div>
             <button type="submit" className="button button-primary button-small">
@@ -394,13 +485,13 @@ export function PropertyDetailDrawer({
               <div>
                 <strong>{a.name}</strong>
                 <small className="cell-sub">
-                  {a.identifier} · {a.category} · {a.manufacturer} {a.model}
+                  {a.identifier} · {a.building} · {a.floor}
                 </small>
               </div>
               <StatusPill status={a.status} />
             </div>
           ))}
-          {assets.length === 0 && <p className="drawer-helper">No equipment registered for this property yet.</p>}
+          {assets.length === 0 && <p className="drawer-helper">No equipment registered for this site yet.</p>}
         </div>
       </div>
 
@@ -427,17 +518,31 @@ export function PropertyDetailDrawer({
 
 export function ActionDetailDrawer({
   action,
+  canManageClosure,
+  requireManagerReview,
   onClose,
   onUpdateAction,
 }: {
   action: CorrectiveAction;
+  canManageClosure: boolean;
+  requireManagerReview: boolean;
   onClose: () => void;
-  onUpdateAction: (id: string, status: ActionStatus, verificationNote: string) => void;
+  onUpdateAction: (
+    id: string,
+    status: ActionStatus,
+    verificationNote: string,
+    actionTaken: string,
+    closureEvidenceName: string
+  ) => void;
 }) {
   const [status, setStatus] = useState<ActionStatus>(action.status);
+  const [actionTaken, setActionTaken] = useState(action.actionTaken || "");
+  const [closureEvidenceName, setClosureEvidenceName] = useState(action.closureEvidenceName || "");
   const [note, setNote] = useState(action.verificationNote || "");
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const stages: ActionStatus[] = ["Open", "Assigned", "Work scheduled", "Awaiting verification", "Closed"];
+  const closureBlocked = requireManagerReview && status === "Closed" && !canManageClosure;
 
   return (
     <Drawer
@@ -450,9 +555,11 @@ export function ActionDetailDrawer({
         <div className="drawer-meta-row">
           <StatusPill status={action.priority} />
           <StatusPill status={action.status} />
+          {action.assetCode && <span className="mono-meta">Asset: {action.assetCode}</span>}
+          {action.sourceInspectionId && <span className="mono-meta">From: {action.sourceInspectionId}</span>}
         </div>
         <div className="finding-quote">
-          <span className="extracted-label">Original contractor finding (preserved)</span>
+          <span className="extracted-label">Original reported finding (preserved)</span>
           <p>{action.sourceFinding}</p>
         </div>
       </div>
@@ -462,28 +569,68 @@ export function ActionDetailDrawer({
           Remediation stage
           <select value={status} onChange={(e) => setStatus(e.target.value as ActionStatus)}>
             {stages.map((s) => (
-              <option key={s} value={s}>
+              <option key={s} value={s} disabled={requireManagerReview && s === "Closed" && !canManageClosure}>
                 {s}
+                {requireManagerReview && s === "Closed" && !canManageClosure ? " (Manager review required)" : ""}
               </option>
             ))}
           </select>
         </label>
 
         <label className="field-label">
-          Verification &amp; closure notes
+          Repair / action taken
           <textarea
-            rows={3}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Record contractor repair details, photo reference, or closure sign-off..."
+            rows={2}
+            value={actionTaken}
+            onChange={(e) => setActionTaken(e.target.value)}
+            placeholder="Describe the repair, component replacement, or corrective step performed..."
           />
         </label>
+
+        <div className="attachment-strip">
+          <button
+            type="button"
+            className="button button-secondary button-small"
+            onClick={() => fileRef.current?.click()}
+          >
+            <Upload size={14} /> {closureEvidenceName ? "Replace closure evidence" : "Attach closure photo / invoice"}
+          </button>
+          <span className="mono-meta">{closureEvidenceName || "No closure file attached"}</span>
+          <input
+            ref={fileRef}
+            className="sr-only"
+            type="file"
+            accept=".jpg,.jpeg,.png,.pdf"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) setClosureEvidenceName(sanitizeFilename(f.name));
+            }}
+          />
+        </div>
+
+        <label className="field-label">
+          Verification &amp; closure review notes
+          <textarea
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Manager sign-off note or verification observation..."
+          />
+        </label>
+
+        {closureBlocked && (
+          <div className="form-error">
+            Authorized Manager, Admin, or Owner review is required before closing this action. Move status to Awaiting
+            verification instead.
+          </div>
+        )}
 
         <div className="drawer-actions-row">
           <button
             type="button"
             className="button button-primary"
-            onClick={() => onUpdateAction(action.id, status, note)}
+            disabled={closureBlocked}
+            onClick={() => onUpdateAction(action.id, status, note, actionTaken, closureEvidenceName)}
           >
             Save action update
           </button>
@@ -572,14 +719,14 @@ export function AddPropertyModal({
   onSubmit: (p: Omit<PropertyRecord, "id">) => void;
 }) {
   const [name, setName] = useState("");
-  const [type, setType] = useState<PropertyRecord["type"]>("Commercial office");
+  const [type, setType] = useState<PropertyRecord["type"]>("Factory / Industrial");
   const [address, setAddress] = useState("");
-  const [region, setRegion] = useState("London");
-  const [jurisdiction, setJurisdiction] = useState("England");
+  const [region, setRegion] = useState("Dhaka");
+  const [jurisdiction, setJurisdiction] = useState("Bangladesh");
   const [systemsCount, setSystemsCount] = useState("8");
 
   return (
-    <Modal title="Add property" subtitle="Register a site in your organisation workspace." onClose={onClose}>
+    <Modal title="Register site" subtitle="Add a facility or property to your organisation workspace." onClose={onClose}>
       <form
         className="modal-form"
         onSubmit={(e) => {
@@ -589,47 +736,51 @@ export function AddPropertyModal({
             name: name.trim(),
             type,
             address: address.trim(),
-            region: region.trim() || "United Kingdom",
+            region: region.trim() || "Dhaka",
             jurisdiction,
             systemsCount: Math.max(1, Number(systemsCount) || 1),
           });
         }}
       >
         <label className="field-label">
-          Property name
-          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Victoria Gate" />
+          Site name
+          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Savar Garments Unit 2" />
         </label>
         <div className="form-grid-2">
           <label className="field-label">
-            Property type
+            Facility type
             <select value={type} onChange={(e) => setType(e.target.value as PropertyRecord["type"])}>
-              <option>Commercial office</option>
-              <option>Mixed-use</option>
+              <option>Factory / Industrial</option>
               <option>Warehouse</option>
+              <option>Commercial office</option>
+              <option>Hospital / Clinic</option>
+              <option>Shopping mall</option>
+              <option>School / University</option>
+              <option>Mixed-use</option>
               <option>Residential block</option>
-              <option>Hospitality</option>
             </select>
           </label>
           <label className="field-label">
             Jurisdiction
             <select value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)}>
+              <option>Bangladesh</option>
               <option>England</option>
-              <option>Australia</option>
               <option>United States</option>
+              <option>Australia</option>
             </select>
           </label>
         </div>
         <label className="field-label">
-          Site address &amp; postcode
-          <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="24 Station Road, London" />
+          Site address
+          <input required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Plot 18, Dhaka-Aricha Highway, Savar" />
         </label>
         <div className="form-grid-2">
           <label className="field-label">
-            Region
+            City / Division
             <input value={region} onChange={(e) => setRegion(e.target.value)} />
           </label>
           <label className="field-label">
-            Tracked fire systems
+            Tracked safety systems
             <input type="number" min={1} max={200} value={systemsCount} onChange={(e) => setSystemsCount(e.target.value)} />
           </label>
         </div>
@@ -638,7 +789,7 @@ export function AddPropertyModal({
             Cancel
           </button>
           <button type="submit" className="button button-primary">
-            Create property
+            Register site
           </button>
         </div>
       </form>

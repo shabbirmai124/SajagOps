@@ -18,7 +18,6 @@ import {
   CircleHelp,
   ClipboardCheck,
   Clock3,
-  Download,
   FileCheck2,
   FileText,
   Flame,
@@ -31,6 +30,7 @@ import {
   Menu,
   MoreHorizontal,
   Plus,
+  QrCode,
   Search,
   Settings2,
   ShieldCheck,
@@ -46,13 +46,17 @@ import type {
   ActionPriority,
   ActionStatus,
   AssetRecord,
+  ChecklistTemplate,
   ContractorRecord,
   EscalationSettings,
   EvidenceItem,
   EvidencePack,
+  InspectionRecord,
+  InspectionResponse,
   ObligationItem,
   OrganisationWorkspace,
   PropertyRecord,
+  TeamMember,
   WorkspaceSection,
 } from "@/types/workspace";
 import type { SessionUser } from "@/lib/local-auth";
@@ -81,8 +85,17 @@ import {
   PropertyDetailDrawer,
   UploadEvidenceModal,
 } from "@/components/workspace/workspace-drawers";
+import { AssetsView, InspectionsView, TeamView } from "@/components/workspace/inspection-views";
+import {
+  AddAssetModal,
+  AddChecklistTemplateModal,
+  AssetDetailDrawer,
+  InspectionRunnerModal,
+  InviteTeamModal,
+  QrScannerModal,
+} from "@/components/workspace/inspection-drawers";
 
-const STORAGE_KEY = "sajagops.workspaces.v2";
+const STORAGE_KEY = "sajagops.workspaces.v3";
 
 export default function Home() {
   const [workspaces, setWorkspaces] = useState<OrganisationWorkspace[]>(initialWorkspaces);
@@ -105,9 +118,17 @@ export default function Home() {
   const [uploadObligation, setUploadObligation] = useState<ObligationItem | null>(null);
   const [reviewingEvidenceId, setReviewingEvidenceId] = useState<string | null>(null);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string | null>(null);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [selectedActionId, setSelectedActionId] = useState<string | null>(null);
   const [selectedContractorId, setSelectedContractorId] = useState<string | null>(null);
   const [showAddProperty, setShowAddProperty] = useState(false);
+  const [showAddAsset, setShowAddAsset] = useState(false);
+  const [showQrScanner, setShowQrScanner] = useState(false);
+  const [inspectionModalAsset, setInspectionModalAsset] = useState<AssetRecord | null>(null);
+  const [editingInspection, setEditingInspection] = useState<InspectionRecord | null>(null);
+  const [showInspectionRunner, setShowInspectionRunner] = useState(false);
+  const [showAddTemplate, setShowAddTemplate] = useState(false);
+  const [showInviteTeam, setShowInviteTeam] = useState(false);
   const [showAddContractor, setShowAddContractor] = useState(false);
   const [showAddObligation, setShowAddObligation] = useState(false);
   const [showAddAction, setShowAddAction] = useState(false);
@@ -176,24 +197,40 @@ export default function Home() {
                 name: signedUser.organisationName,
                 shortCode: signedUser.organisationName.trim()[0]?.toUpperCase() || "O",
                 planLabel: "Enterprise workspace",
-                jurisdiction: signedUser.jurisdiction || "England",
+                jurisdiction: signedUser.jurisdiction || "Bangladesh",
                 properties: [
                   {
                     id: `PROP-${Date.now().toString().slice(-3)}`,
                     name: `${signedUser.organisationName} Primary Site`,
-                    type: "Commercial office",
+                    type: "Factory / Industrial",
                     address: "Site address configured in Settings",
-                    region: "United Kingdom",
-                    jurisdiction: signedUser.jurisdiction || "England",
+                    region: "Dhaka",
+                    jurisdiction: signedUser.jurisdiction || "Bangladesh",
                     systemsCount: 0,
                   },
                 ],
+                buildings: [],
                 assets: [],
+                checklistTemplates: initialWorkspaces[0].checklistTemplates,
+                inspections: [],
                 contractors: [],
                 obligations: [],
                 evidence: [],
                 actions: [],
                 packs: [],
+                team: [
+                  {
+                    id: signedUser.id,
+                    name: signedUser.name,
+                    email: signedUser.email,
+                    role: signedUser.role,
+                    jobTitle: signedUser.title,
+                    siteScope: "All sites",
+                    status: "Active",
+                    invitedAt: new Date().toISOString().slice(0, 10),
+                  },
+                ],
+                notifications: [],
                 auditLog: [
                   {
                     id: `AUD-${Date.now().toString().slice(-5)}`,
@@ -207,7 +244,9 @@ export default function Home() {
                   remind30Days: true,
                   remind7Days: true,
                   escalateOverdue: true,
+                  escalationDelayDays: 2,
                   requireHumanReview: true,
+                  requireManagerClosureReview: true,
                 },
               };
               setWorkspaces((prev) =>
@@ -221,6 +260,23 @@ export default function Home() {
       .catch(() => {
         /* Keep guest preview mode when session check cannot complete. */
       });
+
+    const params = new URLSearchParams(window.location.search);
+    const assetCodeParam = params.get("asset");
+    if (assetCodeParam) {
+      const normalized = assetCodeParam.trim().toLowerCase();
+      for (const ws of baseList) {
+        const matchedAsset = ws.assets.find(
+          (a) => a.identifier.toLowerCase() === normalized || a.id.toLowerCase() === normalized
+        );
+        if (matchedAsset) {
+          setActiveOrgId(ws.id);
+          setSection("Assets");
+          setSelectedAssetId(matchedAsset.id);
+          break;
+        }
+      }
+    }
   }, []);
 
   const activeWorkspace = useMemo(
@@ -409,9 +465,11 @@ export default function Home() {
       items: [
         { label: "Overview", icon: LayoutDashboard },
         { label: "Properties & sites", icon: Building2, count: String(activeWorkspace.properties.length) },
+        { label: "Assets", icon: QrCode, count: String(activeWorkspace.assets.length) },
+        { label: "Inspections", icon: ClipboardCheck, count: String(activeWorkspace.inspections.length) },
         { label: "Evidence inbox", icon: FolderOpen, count: String(needsReviewCount) },
         { label: "Maintenance calendar", icon: CalendarDays },
-        { label: "Findings & actions", icon: ClipboardCheck, count: String(openActionsList.length) },
+        { label: "Findings & actions", icon: Wrench, count: String(openActionsList.length) },
       ],
     },
     {
@@ -420,6 +478,7 @@ export default function Home() {
         { label: "Contractors", icon: Users, count: String(activeWorkspace.contractors.length) },
         { label: "Evidence packs", icon: FileCheck2, count: String(activeWorkspace.packs.length) },
         { label: "Analytics & reports", icon: Activity },
+        { label: "Team", icon: UserPlus, count: String(activeWorkspace.team.length) },
       ],
     },
   ];
@@ -563,22 +622,326 @@ export default function Home() {
   }
 
   function handleAddProperty(p: Omit<PropertyRecord, "id">) {
-    if (!requireManagementRole("add properties")) return;
+    if (!requireManagementRole("add sites")) return;
     const newId = `PROP-${100 + activeWorkspace.properties.length}`;
     updateActiveWorkspace((ws) =>
-      appendAudit({ ...ws, properties: [{ id: newId, ...p }, ...ws.properties] }, "Added property", `${newId} · ${p.name}`)
+      appendAudit(
+        {
+          ...ws,
+          properties: [{ id: newId, ...p }, ...ws.properties],
+          buildings: [
+            { id: `BLD-${Date.now().toString().slice(-4)}`, propertyId: newId, name: "Main Building", floors: ["Ground Floor", "1st Floor"] },
+            ...ws.buildings,
+          ],
+        },
+        "Registered site",
+        `${newId} · ${p.name}`
+      )
     );
     setShowAddProperty(false);
-    notify(`Property "${p.name}" added to ${activeWorkspace.name}.`);
+    notify(`Site "${p.name}" registered in ${activeWorkspace.name}.`);
   }
 
-  function handleAddAsset(asset: Omit<AssetRecord, "id">) {
+  function handleAddBuilding(propertyId: string, name: string, floors: string[]) {
+    if (!requireManagementRole("add buildings")) return;
+    const newId = `BLD-${Date.now().toString().slice(-4)}`;
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          buildings: [{ id: newId, propertyId, name, floors }, ...ws.buildings],
+        },
+        "Added building & floors",
+        `${name} (${floors.length} floors)`
+      )
+    );
+    notify(`Building "${name}" added.`);
+  }
+
+  function handleAddAsset(asset: Omit<AssetRecord, "id" | "qrCodeValue">) {
     if (!requireManagementRole("register assets")) return;
     const newId = `AST-${200 + activeWorkspace.assets.length}`;
+    const qrCodeValue = `SAJAGOPS:${newId}:${asset.identifier}`;
     updateActiveWorkspace((ws) =>
-      appendAudit({ ...ws, assets: [{ id: newId, ...asset }, ...ws.assets] }, "Registered asset", `${asset.identifier} · ${asset.name}`)
+      appendAudit(
+        { ...ws, assets: [{ id: newId, qrCodeValue, ...asset }, ...ws.assets] },
+        "Registered asset & generated QR",
+        `${asset.identifier} · ${asset.name}`
+      )
     );
-    notify(`Asset ${asset.identifier} registered.`);
+    setShowAddAsset(false);
+    notify(`Asset ${asset.identifier} registered with unique QR tag.`);
+  }
+
+  function handleUpdateAssetStatus(assetId: string, status: AssetRecord["status"]) {
+    if (!requireContributorRole("update asset status")) return;
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          assets: ws.assets.map((a) => (a.id === assetId ? { ...a, status } : a)),
+        },
+        `Updated asset status (${status})`,
+        assetId
+      )
+    );
+    notify(`Asset status updated to ${status}.`);
+  }
+
+  function handleSaveInspectionDraft(draft: Omit<InspectionRecord, "id"> & { id?: string }) {
+    if (!requireContributorRole("save inspection drafts")) return;
+    const draftId = draft.id || `INSP-${510 + activeWorkspace.inspections.length}`;
+    const record: InspectionRecord = { ...draft, id: draftId, status: "Draft (Offline)" };
+    updateActiveWorkspace((ws) => {
+      const exists = ws.inspections.some((i) => i.id === draftId);
+      const nextInspections = exists
+        ? ws.inspections.map((i) => (i.id === draftId ? record : i))
+        : [record, ...ws.inspections];
+      return appendAudit({ ...ws, inspections: nextInspections }, "Saved offline inspection draft", `${draftId} · ${draft.assetCode}`);
+    });
+    setShowInspectionRunner(false);
+    setEditingInspection(null);
+    setInspectionModalAsset(null);
+    notify(`Draft ${draftId} saved locally for offline tolerance.`);
+  }
+
+  function handleSubmitInspection(payload: {
+    id?: string;
+    asset: AssetRecord;
+    template: ChecklistTemplate;
+    responses: InspectionResponse[];
+    notes: string;
+    attachmentName?: string;
+    attachmentSha256?: string;
+    createFinding: boolean;
+    findingTitle: string;
+    findingPriority: ActionPriority;
+    findingDueDate: string;
+    findingContractor: string;
+  }) {
+    if (!requireContributorRole("submit inspections")) return;
+    const inspId = payload.id || `INSP-${510 + activeWorkspace.inspections.length}`;
+    const site = activeWorkspace.properties.find((p) => p.id === payload.asset.propertyId);
+    const hasFail = payload.responses.some((r) => r.result === "Fail");
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const nowTime = `${todayIso} ${new Date().toTimeString().slice(0, 5)}`;
+
+    const actionId = payload.createFinding && hasFail ? `ACT-${100 + activeWorkspace.actions.length}` : undefined;
+
+    const record: InspectionRecord = {
+      id: inspId,
+      assetId: payload.asset.id,
+      assetCode: payload.asset.identifier,
+      assetName: payload.asset.name,
+      propertyId: payload.asset.propertyId,
+      propertyName: site?.name || "Unassigned",
+      templateId: payload.template.id,
+      templateName: payload.template.name,
+      inspectorName: activeUser.name,
+      inspectorRole: activeUser.role,
+      scheduledDate: todayIso,
+      completedAt: nowTime,
+      status: hasFail ? "Issue Found" : "Completed",
+      overallResult: hasFail ? "Fail" : "Pass",
+      notes: payload.notes,
+      responses: payload.responses,
+      attachmentName: payload.attachmentName,
+      attachmentSha256: payload.attachmentSha256,
+      linkedActionId: actionId,
+    };
+
+    updateActiveWorkspace((ws) => {
+      const exists = ws.inspections.some((i) => i.id === inspId);
+      const nextInspections = exists
+        ? ws.inspections.map((i) => (i.id === inspId ? record : i))
+        : [record, ...ws.inspections];
+
+      const nextAssets = ws.assets.map((a) =>
+        a.id === payload.asset.id
+          ? {
+              ...a,
+              lastServiced: todayIso,
+              status: hasFail ? ("Attention required" as const) : ("Active" as const),
+            }
+          : a
+      );
+
+      const nextActions = actionId
+        ? [
+            {
+              id: actionId,
+              title: payload.findingTitle,
+              sourceFinding: `Inspection ${inspId} (${payload.template.name}): ${
+                payload.responses
+                  .filter((r) => r.result === "Fail")
+                  .map((r) => `${r.prompt}${r.note ? ` — ${r.note}` : ""}`)
+                  .join("; ")
+              }`,
+              sourceInspectionId: inspId,
+              assetId: payload.asset.id,
+              assetCode: payload.asset.identifier,
+              propertyId: payload.asset.propertyId,
+              property: site?.name || "Unassigned",
+              contractor: payload.findingContractor,
+              priority: payload.findingPriority,
+              status: "Assigned" as const,
+              targetDate: payload.findingDueDate,
+            },
+            ...ws.actions,
+          ]
+        : ws.actions;
+
+      const nextNotifications = actionId
+        ? [
+            {
+              id: `NTF-${Date.now().toString().slice(-4)}`,
+              title: `Defect raised from ${inspId}`,
+              message: `${payload.findingTitle} assigned to ${payload.findingContractor} (due ${payload.findingDueDate}).`,
+              channel: "In-app" as const,
+              severity: "Urgent" as const,
+              timestamp: "Just now",
+              read: false,
+              targetSection: "Findings & actions" as const,
+              relatedId: actionId,
+            },
+            ...ws.notifications,
+          ]
+        : ws.notifications;
+
+      return appendAudit(
+        {
+          ...ws,
+          inspections: nextInspections,
+          assets: nextAssets,
+          actions: nextActions,
+          notifications: nextNotifications,
+        },
+        hasFail ? "Completed inspection (Issue Found)" : "Completed inspection (Pass)",
+        `${inspId} · ${payload.asset.identifier}${actionId ? ` → ${actionId}` : ""}`
+      );
+    });
+
+    setShowInspectionRunner(false);
+    setEditingInspection(null);
+    setInspectionModalAsset(null);
+    notify(
+      actionId
+        ? `Inspection ${inspId} logged and corrective action ${actionId} created.`
+        : `Inspection ${inspId} passed and asset history updated.`
+    );
+  }
+
+  function handleAddChecklistTemplate(tpl: Omit<ChecklistTemplate, "id">) {
+    if (!requireManagementRole("create checklist templates")) return;
+    const newId = `TPL-${Date.now().toString().slice(-4)}`;
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          checklistTemplates: [{ id: newId, ...tpl }, ...ws.checklistTemplates],
+        },
+        "Created checklist template",
+        `${newId} · ${tpl.name}`
+      )
+    );
+    setShowAddTemplate(false);
+    notify(`Checklist template "${tpl.name}" added (marked for professional review).`);
+  }
+
+  function handleToggleTemplateApproval(templateId: string) {
+    if (!requireManagementRole("approve checklist templates")) return;
+    updateActiveWorkspace((ws) => {
+      const target = ws.checklistTemplates.find((t) => t.id === templateId);
+      const nextStatus =
+        target?.reviewStatus === "Approved (Internal)" ? "Needs Professional Review" : "Approved (Internal)";
+      return appendAudit(
+        {
+          ...ws,
+          checklistTemplates: ws.checklistTemplates.map((t) =>
+            t.id === templateId
+              ? {
+                  ...t,
+                  reviewStatus: nextStatus,
+                  approvedBy: nextStatus === "Approved (Internal)" ? activeUser.name : undefined,
+                }
+              : t
+          ),
+        },
+        `Updated checklist review (${nextStatus})`,
+        target?.name || templateId
+      );
+    });
+    notify("Checklist template review status updated.");
+  }
+
+  function handleInviteMember(member: Omit<TeamMember, "id" | "status" | "invitedAt">) {
+    if (!requireManagementRole("invite team members")) return;
+    const newId = `TM-${Date.now().toString().slice(-4)}`;
+    const today = new Date().toISOString().slice(0, 10);
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          team: [{ id: newId, ...member, status: "Invited", invitedAt: today }, ...ws.team],
+          notifications: [
+            {
+              id: `NTF-${Date.now().toString().slice(-4)}`,
+              title: `Invitation sent to ${member.name}`,
+              message: `Invited ${member.email} as ${member.role} (${member.siteScope}).`,
+              channel: "Email digest",
+              severity: "Info",
+              timestamp: "Just now",
+              read: false,
+              targetSection: "Team",
+            },
+            ...ws.notifications,
+          ],
+        },
+        "Invited team member",
+        `${member.email} (${member.role})`
+      )
+    );
+    setShowInviteTeam(false);
+    notify(`Invitation recorded for ${member.email}.`);
+  }
+
+  function handleRunReminderCheck() {
+    if (!requireManagementRole("run reminder sweeps")) return;
+    const overdueCountNow = activeWorkspace.obligations.filter((o) => o.status === "Overdue").length;
+    const scheduledCountNow = activeWorkspace.inspections.filter((i) => i.status === "Scheduled").length;
+    updateActiveWorkspace((ws) =>
+      appendAudit(
+        {
+          ...ws,
+          notifications: [
+            {
+              id: `NTF-${Date.now().toString().slice(-4)}`,
+              title: `Reminder sweep completed (${overdueCountNow} overdue, ${scheduledCountNow} due inspections)`,
+              message: ws.settings.escalateOverdue
+                ? `Escalation active (${ws.settings.escalationDelayDays}d delay) for overdue tasks.`
+                : "Reminder digest logged for upcoming maintenance.",
+              channel: "Email digest",
+              severity: overdueCountNow > 0 ? "Urgent" : "Reminder",
+              timestamp: "Just now",
+              read: false,
+              targetSection: "Maintenance calendar",
+            },
+            ...ws.notifications,
+          ],
+        },
+        "Ran maintenance & inspection reminder sweep",
+        `${overdueCountNow} overdue · ${scheduledCountNow} scheduled`
+      )
+    );
+    notify("Reminder check complete and logged in Notification History.");
+  }
+
+  function handleMarkAllNotificationsRead() {
+    updateActiveWorkspace((ws) => ({
+      ...ws,
+      notifications: ws.notifications.map((n) => ({ ...n, read: true })),
+    }));
+    notify("All notifications marked as read.");
   }
 
   function handleAddContractor(c: Omit<ContractorRecord, "id" | "initials" | "color">) {
@@ -715,13 +1078,35 @@ export default function Home() {
     notify(`Corrective action ${newId} created.`);
   }
 
-  function handleUpdateAction(id: string, status: ActionStatus, verificationNote: string) {
+  function handleUpdateAction(
+    id: string,
+    status: ActionStatus,
+    verificationNote: string,
+    actionTaken?: string,
+    closureEvidenceName?: string
+  ) {
     if (!requireContributorRole("update corrective actions")) return;
+    if (status === "Closed" && activeWorkspace.settings.requireManagerClosureReview && !canManageRecords) {
+      notify("Manager, Admin, or Owner verification is required before closing corrective actions.");
+      return;
+    }
     updateActiveWorkspace((ws) =>
       appendAudit(
         {
           ...ws,
-          actions: ws.actions.map((a) => (a.id === id ? { ...a, status, verificationNote } : a)),
+          actions: ws.actions.map((a) =>
+            a.id === id
+              ? {
+                  ...a,
+                  status,
+                  verificationNote,
+                  actionTaken: actionTaken ?? a.actionTaken,
+                  closureEvidenceName: closureEvidenceName ?? a.closureEvidenceName,
+                  reviewedBy: status === "Closed" ? activeUser.name : a.reviewedBy,
+                  closedAt: status === "Closed" ? new Date().toISOString().slice(0, 10) : a.closedAt,
+                }
+              : a
+          ),
         },
         `Updated action (${status})`,
         id
@@ -807,8 +1192,10 @@ export default function Home() {
 
   const reviewingEvidence = activeWorkspace.evidence.find((e) => e.id === reviewingEvidenceId) || null;
   const selectedProperty = activeWorkspace.properties.find((p) => p.id === selectedPropertyId) || null;
+  const selectedAsset = activeWorkspace.assets.find((a) => a.id === selectedAssetId) || null;
   const selectedAction = activeWorkspace.actions.find((a) => a.id === selectedActionId) || null;
   const selectedContractor = activeWorkspace.contractors.find((c) => c.id === selectedContractorId) || null;
+  const unreadNotificationCount = activeWorkspace.notifications.filter((n) => !n.read).length;
 
   const pageTitle = section === "Overview" ? "Portfolio overview" : section;
 
@@ -819,6 +1206,51 @@ export default function Home() {
           workspace={activeWorkspace}
           onSelectProperty={(p) => setSelectedPropertyId(p.id)}
           onOpenAddProperty={() => setShowAddProperty(true)}
+        />
+      );
+    }
+    if (section === "Assets") {
+      return (
+        <AssetsView
+          workspace={activeWorkspace}
+          onSelectAsset={(a) => setSelectedAssetId(a.id)}
+          onOpenAddAsset={() => setShowAddAsset(true)}
+          onOpenQrScanner={() => setShowQrScanner(true)}
+          onStartInspectionForAsset={(a) => {
+            setInspectionModalAsset(a);
+            setEditingInspection(null);
+            setShowInspectionRunner(true);
+          }}
+        />
+      );
+    }
+    if (section === "Inspections") {
+      return (
+        <InspectionsView
+          workspace={activeWorkspace}
+          onStartNewInspection={(assetId) => {
+            const matched = assetId ? activeWorkspace.assets.find((a) => a.id === assetId) || null : null;
+            setInspectionModalAsset(matched);
+            setEditingInspection(null);
+            setShowInspectionRunner(true);
+          }}
+          onContinueInspection={(insp) => {
+            setEditingInspection(insp);
+            setInspectionModalAsset(null);
+            setShowInspectionRunner(true);
+          }}
+          onOpenAddTemplate={() => setShowAddTemplate(true)}
+          onToggleTemplateApproval={handleToggleTemplateApproval}
+        />
+      );
+    }
+    if (section === "Team") {
+      return (
+        <TeamView
+          workspace={activeWorkspace}
+          onOpenInvite={() => setShowInviteTeam(true)}
+          onRunReminderCheck={handleRunReminderCheck}
+          onMarkAllRead={handleMarkAllNotificationsRead}
         />
       );
     }
@@ -1504,32 +1936,37 @@ export default function Home() {
             <div className="notification-wrap">
               <IconButton label="Notifications" onClick={() => setShowNotifications(!showNotifications)}>
                 <Bell size={18} />
-                {(needsReviewCount > 0 || overdueCount > 0) && <i className="notification-dot" />}
+                {(needsReviewCount > 0 || overdueCount > 0 || unreadNotificationCount > 0) && (
+                  <i className="notification-dot" />
+                )}
               </IconButton>
               {showNotifications && (
                 <div className="notification-popover">
-                  <strong>Notifications</strong>
+                  <strong>Notifications ({unreadNotificationCount} unread)</strong>
+                  {activeWorkspace.notifications.slice(0, 4).map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className="notif-item"
+                      onClick={() => {
+                        setSection(n.targetSection);
+                        setShowNotifications(false);
+                      }}
+                    >
+                      <b>{n.title}</b>
+                      <span>{n.message}</span>
+                    </button>
+                  ))}
                   <button
                     type="button"
                     className="notif-item"
                     onClick={() => {
-                      setSection("Evidence inbox");
+                      setSection("Team");
                       setShowNotifications(false);
                     }}
                   >
-                    <b>{needsReviewCount} items need review</b>
-                    <span>Submitted contractor records awaiting human verification.</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="notif-item"
-                    onClick={() => {
-                      setSection("Maintenance calendar");
-                      setShowNotifications(false);
-                    }}
-                  >
-                    <b>{overdueCount} overdue obligation{overdueCount === 1 ? "" : "s"}</b>
-                    <span>Review configured property schedules and follow up.</span>
+                    <b>Open full notification history</b>
+                    <span>{needsReviewCount} evidence items · {overdueCount} overdue tasks</span>
                   </button>
                 </div>
               )}
@@ -1643,8 +2080,19 @@ export default function Home() {
               </p>
             </div>
             <div className="heading-actions">
-              <button type="button" className="button button-secondary" onClick={handleExportPortfolioCsv}>
-                <Download size={16} /> Export report
+              <button type="button" className="button button-secondary" onClick={() => setShowQrScanner(true)}>
+                <QrCode size={16} /> Scan QR
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => {
+                  setInspectionModalAsset(null);
+                  setEditingInspection(null);
+                  setShowInspectionRunner(true);
+                }}
+              >
+                <ClipboardCheck size={16} /> New inspection
               </button>
               <button
                 type="button"
@@ -1663,10 +2111,10 @@ export default function Home() {
 
           <footer className="app-footer">
             <span>
-              SajagOps <i>·</i> Evidence and accountability for every site.
+              SajagOps <i>·</i> Know what was inspected, what needs attention, who owns the action, and whether it was completed.
             </span>
             <span>
-              <MapPin size={14} /> {activeWorkspace.jurisdiction} workspace <i>·</i> Audit-ready records
+              <MapPin size={14} /> {activeWorkspace.jurisdiction} workspace <i>·</i> Recordkeeping tool only (not a legal certification)
             </span>
           </footer>
         </div>
@@ -1697,16 +2145,41 @@ export default function Home() {
       {selectedProperty && (
         <PropertyDetailDrawer
           property={selectedProperty}
+          buildings={activeWorkspace.buildings.filter((b) => b.propertyId === selectedProperty.id)}
           assets={activeWorkspace.assets.filter((a) => a.propertyId === selectedProperty.id)}
           obligations={activeWorkspace.obligations.filter((o) => o.propertyId === selectedProperty.id)}
           onClose={() => setSelectedPropertyId(null)}
           onAddAsset={handleAddAsset}
+          onAddBuilding={handleAddBuilding}
+        />
+      )}
+
+      {selectedAsset && (
+        <AssetDetailDrawer
+          asset={selectedAsset}
+          siteName={
+            activeWorkspace.properties.find((p) => p.id === selectedAsset.propertyId)?.name || "Unassigned site"
+          }
+          inspections={activeWorkspace.inspections.filter((i) => i.assetId === selectedAsset.id)}
+          actions={activeWorkspace.actions.filter(
+            (a) => a.assetId === selectedAsset.id || a.assetCode === selectedAsset.identifier
+          )}
+          onClose={() => setSelectedAssetId(null)}
+          onStartInspection={(asset) => {
+            setSelectedAssetId(null);
+            setInspectionModalAsset(asset);
+            setEditingInspection(null);
+            setShowInspectionRunner(true);
+          }}
+          onUpdateStatus={handleUpdateAssetStatus}
         />
       )}
 
       {selectedAction && (
         <ActionDetailDrawer
           action={selectedAction}
+          canManageClosure={canManageRecords}
+          requireManagerReview={activeWorkspace.settings.requireManagerClosureReview}
           onClose={() => setSelectedActionId(null)}
           onUpdateAction={handleUpdateAction}
         />
@@ -1723,6 +2196,50 @@ export default function Home() {
 
       {showAddProperty && (
         <AddPropertyModal onClose={() => setShowAddProperty(false)} onSubmit={handleAddProperty} />
+      )}
+      {showAddAsset && (
+        <AddAssetModal workspace={activeWorkspace} onClose={() => setShowAddAsset(false)} onSubmit={handleAddAsset} />
+      )}
+      {showQrScanner && (
+        <QrScannerModal
+          workspace={activeWorkspace}
+          onClose={() => setShowQrScanner(false)}
+          onSelectAssetForInspection={(asset) => {
+            setShowQrScanner(false);
+            setInspectionModalAsset(asset);
+            setEditingInspection(null);
+            setShowInspectionRunner(true);
+          }}
+        />
+      )}
+      {showInspectionRunner && (
+        <InspectionRunnerModal
+          workspace={activeWorkspace}
+          initialAsset={inspectionModalAsset}
+          existingInspection={editingInspection}
+          inspectorName={activeUser.name}
+          inspectorRole={activeUser.role}
+          onClose={() => {
+            setShowInspectionRunner(false);
+            setEditingInspection(null);
+            setInspectionModalAsset(null);
+          }}
+          onSaveDraft={handleSaveInspectionDraft}
+          onSubmitInspection={handleSubmitInspection}
+        />
+      )}
+      {showAddTemplate && (
+        <AddChecklistTemplateModal
+          onClose={() => setShowAddTemplate(false)}
+          onSubmit={handleAddChecklistTemplate}
+        />
+      )}
+      {showInviteTeam && (
+        <InviteTeamModal
+          workspace={activeWorkspace}
+          onClose={() => setShowInviteTeam(false)}
+          onSubmit={handleInviteMember}
+        />
       )}
       {showAddContractor && (
         <AddContractorModal onClose={() => setShowAddContractor(false)} onSubmit={handleAddContractor} />

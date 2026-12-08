@@ -43,8 +43,8 @@ export default async function SettingsPage() {
       <section className="panel detail-panel">
         <h2>Jurisdiction</h2>
         <p>
-          Current pilot workspace: England. Configure maintenance obligations against reviewed customer requirements and
-          service agreements.
+          Current workspace jurisdiction: Bangladesh. Configure maintenance obligations against reviewed customer
+          requirements, BNBC checklists, and service agreements.
         </p>
       </section>
       <section className="panel detail-panel">

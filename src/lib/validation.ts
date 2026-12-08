@@ -6,7 +6,7 @@ export const propertySchema = z.object({
   name: z.string().trim().min(2).max(160),
   address: z.string().trim().min(3).max(300),
   property_type: z.string().trim().max(80).default("Commercial"),
-  jurisdiction: z.string().trim().min(2).max(80).default("England"),
+  jurisdiction: z.string().trim().min(2).max(80).default("Bangladesh"),
 });
 
 export const contractorSchema = z.object({

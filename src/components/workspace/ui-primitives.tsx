@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock3, ShieldAlert, Wrench, X } from "lucide-react";
 
 export function IconButton({
   label,
@@ -22,21 +22,58 @@ export function IconButton({
 }
 
 export function StatusPill({ status }: { status: string }) {
-  const cls =
-    status === "Overdue" || status === "Rejected" || status === "High"
-      ? "status-red"
-      : status === "Due soon" ||
-          status === "Needs review" ||
-          status === "Review due" ||
-          status === "Medium" ||
-          status === "Attention required" ||
-          status === "Awaiting verification"
-        ? "status-amber"
-        : status === "Upcoming" || status === "Open" || status === "Assigned" || status === "Work scheduled" || status === "Low"
-          ? "status-blue"
-          : "status-green";
+  const isRed =
+    status === "Overdue" ||
+    status === "Rejected" ||
+    status === "High" ||
+    status === "Issue Found" ||
+    status === "Fail" ||
+    status === "Urgent";
 
-  return <span className={`status-tag ${cls}`}>{status}</span>;
+  const isAmber =
+    status === "Due soon" ||
+    status === "Needs review" ||
+    status === "Review due" ||
+    status === "Medium" ||
+    status === "Attention required" ||
+    status === "Under Maintenance" ||
+    status === "Awaiting verification" ||
+    status === "Draft (Offline)" ||
+    status === "Needs Professional Review" ||
+    status === "Reminder" ||
+    status === "Invited";
+
+  const isBlue =
+    status === "Upcoming" ||
+    status === "Open" ||
+    status === "Assigned" ||
+    status === "Work scheduled" ||
+    status === "Low" ||
+    status === "Scheduled" ||
+    status === "Pending" ||
+    status === "Retired" ||
+    status === "Info";
+
+  const cls = isRed ? "status-red" : isAmber ? "status-amber" : isBlue ? "status-blue" : "status-green";
+
+  return (
+    <span className={`status-tag ${cls}`}>
+      {isRed ? (
+        <ShieldAlert size={12} aria-hidden="true" />
+      ) : isAmber ? (
+        <AlertCircle size={12} aria-hidden="true" />
+      ) : isBlue ? (
+        status === "Work scheduled" || status === "Assigned" ? (
+          <Wrench size={12} aria-hidden="true" />
+        ) : (
+          <Clock3 size={12} aria-hidden="true" />
+        )
+      ) : (
+        <CheckCircle2 size={12} aria-hidden="true" />
+      )}
+      <span>{status}</span>
+    </span>
+  );
 }
 
 export function Avatar({ initials, color }: { initials: string; color: string }) {

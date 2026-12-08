@@ -649,99 +649,223 @@ export function AnalyticsView({
   workspace: OrganisationWorkspace;
   onExportPortfolioCsv: () => void;
 }) {
-  const totalEvidence = workspace.evidence.length;
-  const acceptedEvidence = workspace.evidence.filter((e) => e.status === "Accepted as evidence").length;
-  const reviewRate = totalEvidence ? Math.round((acceptedEvidence / totalEvidence) * 100) : 0;
-  const openActions = workspace.actions.filter((a) => a.status !== "Closed").length;
-  const highPriority = workspace.actions.filter((a) => a.priority === "High" && a.status !== "Closed").length;
-  const overdueObligations = workspace.obligations.filter((o) => o.status === "Overdue").length;
+  const [siteFilter, setSiteFilter] = useState("All");
+  const [rangeLabel, setRangeLabel] = useState("Q4 2026 (Current)");
+
+  const scopedAssets = workspace.assets.filter((a) => siteFilter === "All" || a.propertyId === siteFilter);
+  const scopedInspections = workspace.inspections.filter((i) => siteFilter === "All" || i.propertyId === siteFilter);
+  const scopedObligations = workspace.obligations.filter((o) => siteFilter === "All" || o.propertyId === siteFilter);
+  const scopedActions = workspace.actions.filter((a) => siteFilter === "All" || a.propertyId === siteFilter);
+
+  const completedInspections = scopedInspections.filter(
+    (i) => i.status === "Completed" || i.status === "Issue Found"
+  ).length;
+  const openActions = scopedActions.filter((a) => a.status !== "Closed").length;
+  const highPriority = scopedActions.filter((a) => a.priority === "High" && a.status !== "Closed").length;
+  const overdueObligations = scopedObligations.filter((o) => o.status === "Overdue").length;
+
+  const assetsByCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of scopedAssets) {
+      map.set(a.category, (map.get(a.category) || 0) + 1);
+    }
+    return Array.from(map.entries());
+  }, [scopedAssets]);
+
+  const tasksByOwner = useMemo(() => {
+    const map = new Map<string, { open: number; closed: number }>();
+    for (const act of scopedActions) {
+      const cur = map.get(act.contractor) || { open: 0, closed: 0 };
+      if (act.status === "Closed") cur.closed += 1;
+      else cur.open += 1;
+      map.set(act.contractor, cur);
+    }
+    return Array.from(map.entries());
+  }, [scopedActions]);
 
   return (
     <div className="analytics-stack">
+      <div className="boundary-callout" role="note">
+        <strong>Operational recordkeeping only:</strong> Metrics and exports reflect recorded inspections, maintenance
+        schedules, and corrective actions. SajagOps does not certify a building as safe or guarantee legal compliance.
+      </div>
+
       <section className="panel work-panel">
         <div className="panel-heading work-heading">
           <div>
-            <div className="panel-kicker">Portfolio analytics</div>
-            <h2>Assurance &amp; contractor reporting</h2>
-            <p>Operational metrics calculated strictly from recorded evidence, schedules, and open actions.</p>
+            <div className="panel-kicker">Management reporting · {rangeLabel}</div>
+            <h2>Assurance &amp; operational reports</h2>
+            <p>Filter by site and period, inspect asset timelines, or export CSV and printable PDF summaries.</p>
           </div>
-          <button type="button" className="button button-secondary button-small" onClick={onExportPortfolioCsv}>
-            <Download size={15} /> Export CSV report
-          </button>
+          <div className="evidence-actions">
+            <select
+              aria-label="Filter report by site"
+              className="compact-select"
+              value={siteFilter}
+              onChange={(e) => setSiteFilter(e.target.value)}
+            >
+              <option value="All">All sites</option>
+              {workspace.properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Select reporting period"
+              className="compact-select"
+              value={rangeLabel}
+              onChange={(e) => setRangeLabel(e.target.value)}
+            >
+              <option>Q4 2026 (Current)</option>
+              <option>Last 30 days</option>
+              <option>Full Year 2026</option>
+            </select>
+            <button type="button" className="button button-secondary button-small" onClick={() => window.print()}>
+              Print / Save PDF
+            </button>
+            <button type="button" className="button button-primary button-small" onClick={onExportPortfolioCsv}>
+              <Download size={15} /> Export CSV
+            </button>
+          </div>
         </div>
 
         <div className="analytics-summary-grid">
           <div className="analytics-stat">
-            <span>Evidence acceptance rate</span>
-            <strong className="num-cell">{reviewRate}%</strong>
-            <small>
-              {acceptedEvidence} of {totalEvidence} submitted documents accepted
-            </small>
+            <span>Registered assets</span>
+            <strong className="num-cell">{scopedAssets.length}</strong>
+            <small>{assetsByCategory.length} equipment categories tracked</small>
           </div>
           <div className="analytics-stat">
-            <span>Overdue obligations</span>
+            <span>Inspections completed</span>
+            <strong className="num-cell">
+              {completedInspections} / {scopedInspections.length}
+            </strong>
+            <small>{scopedInspections.filter((i) => i.status === "Scheduled").length} scheduled due</small>
+          </div>
+          <div className="analytics-stat">
+            <span>Overdue maintenance</span>
             <strong className="num-cell">{overdueObligations}</strong>
-            <small>Across {workspace.properties.length} active properties</small>
+            <small>Across {siteFilter === "All" ? workspace.properties.length : 1} site(s)</small>
           </div>
           <div className="analytics-stat">
             <span>Open corrective actions</span>
             <strong className="num-cell">{openActions}</strong>
             <small>{highPriority} high-priority findings open</small>
           </div>
-          <div className="analytics-stat">
-            <span>Contractors with reviewed credentials</span>
-            <strong className="num-cell">
-              {workspace.contractors.filter((c) => c.credentialsStatus === "Reviewed").length} /{" "}
-              {workspace.contractors.length}
-            </strong>
-            <small>Distinguished from unreviewed supplier claims</small>
-          </div>
         </div>
       </section>
+
+      <div className="report-two-col">
+        <section className="panel work-panel">
+          <div className="panel-heading work-heading">
+            <div>
+              <div className="panel-kicker">Equipment distribution</div>
+              <h2>Assets by category</h2>
+            </div>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Count</th>
+                </tr>
+              </thead>
+              <tbody>
+                {assetsByCategory.map(([cat, count]) => (
+                  <tr key={cat}>
+                    <td>{cat}</td>
+                    <td className="num-cell">{count}</td>
+                  </tr>
+                ))}
+                {assetsByCategory.length === 0 && (
+                  <tr>
+                    <td colSpan={2} className="empty-state">
+                      No assets registered in this filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="panel work-panel">
+          <div className="panel-heading work-heading">
+            <div>
+              <div className="panel-kicker">Accountability</div>
+              <h2>Tasks by owner &amp; status</h2>
+            </div>
+          </div>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Assigned Owner / Contractor</th>
+                  <th>Open</th>
+                  <th>Closed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tasksByOwner.map(([owner, counts]) => (
+                  <tr key={owner}>
+                    <td>{owner}</td>
+                    <td className="num-cell">{counts.open}</td>
+                    <td className="num-cell">{counts.closed}</td>
+                  </tr>
+                ))}
+                {tasksByOwner.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="empty-state">
+                      No corrective actions recorded.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
 
       <section className="panel work-panel">
         <div className="panel-heading work-heading">
           <div>
-            <div className="panel-kicker">Site-by-site breakdown</div>
-            <h2>Property assurance matrix</h2>
+            <div className="panel-kicker">Traceable history</div>
+            <h2>Asset inspection timeline</h2>
           </div>
         </div>
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>Property</th>
-                <th>Region</th>
-                <th>Registered assets</th>
-                <th>Scheduled obligations</th>
-                <th>Evidence records</th>
-                <th>Open actions</th>
+                <th>Inspection</th>
+                <th>Asset</th>
+                <th>Site</th>
+                <th>Inspector</th>
+                <th>Date</th>
+                <th>Result</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {workspace.properties.map((p) => {
-                const assets = workspace.assets.filter((a) => a.propertyId === p.id).length;
-                const obligations = workspace.obligations.filter((o) => o.propertyId === p.id).length;
-                const evTotal = workspace.evidence.filter((e) => e.propertyId === p.id).length;
-                const evAccepted = workspace.evidence.filter(
-                  (e) => e.propertyId === p.id && e.status === "Accepted as evidence"
-                ).length;
-                const openAct = workspace.actions.filter((a) => a.propertyId === p.id && a.status !== "Closed").length;
-                return (
-                  <tr key={p.id}>
-                    <td>
-                      <strong>{p.name}</strong>
-                    </td>
-                    <td>{p.region}</td>
-                    <td className="num-cell">{assets}</td>
-                    <td className="num-cell">{obligations}</td>
-                    <td className="num-cell">
-                      {evAccepted} / {evTotal} reviewed
-                    </td>
-                    <td className="num-cell">{openAct}</td>
-                  </tr>
-                );
-              })}
+              {scopedInspections.map((insp) => (
+                <tr key={insp.id}>
+                  <td className="mono-meta">{insp.id}</td>
+                  <td>
+                    <strong>{insp.assetCode}</strong> · {insp.assetName}
+                  </td>
+                  <td>{insp.propertyName}</td>
+                  <td>{insp.inspectorName}</td>
+                  <td className="num-cell">{insp.completedAt || insp.scheduledDate}</td>
+                  <td>
+                    <StatusPill status={insp.overallResult} />
+                  </td>
+                  <td>
+                    <StatusPill status={insp.status} />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -770,7 +894,7 @@ export function SettingsView({
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
 
-  function toggle(key: keyof EscalationSettings) {
+  function toggle(key: "remind30Days" | "remind7Days" | "escalateOverdue" | "requireHumanReview" | "requireManagerClosureReview") {
     onUpdateSettings({ ...workspace.settings, [key]: !workspace.settings[key] });
   }
 
@@ -839,15 +963,15 @@ export function SettingsView({
         <div className="panel-kicker">Organisation &amp; jurisdiction</div>
         <h2>{workspace.name}</h2>
         <p className="panel-subcopy">
-          Default jurisdiction: <strong>{workspace.jurisdiction}</strong>. Maintenance obligations are configured per
-          property, risk assessment, and service agreement rather than using hardcoded universal schedules.
+          Default jurisdiction: <strong>{workspace.jurisdiction}</strong>. Maintenance obligations and checklists are
+          configured per site, reviewed by qualified local professionals, rather than using hardcoded universal rules.
         </p>
 
         <div className="settings-list">
           <label className="toggle-row">
             <span>
               <strong>30-day advance obligation reminder</strong>
-              <small>Notify responsible property managers 30 days before due date.</small>
+              <small>Notify responsible facility managers 30 days before due date.</small>
             </span>
             <input
               type="checkbox"
@@ -868,8 +992,8 @@ export function SettingsView({
           </label>
           <label className="toggle-row">
             <span>
-              <strong>Overdue escalation to compliance manager</strong>
-              <small>Automatically escalate missed scheduled obligations past due date.</small>
+              <strong>Overdue escalation to manager (after {workspace.settings.escalationDelayDays} days)</strong>
+              <small>Automatically escalate missed scheduled tasks past the configured grace delay.</small>
             </span>
             <input
               type="checkbox"
@@ -886,6 +1010,17 @@ export function SettingsView({
               type="checkbox"
               checked={workspace.settings.requireHumanReview}
               onChange={() => toggle("requireHumanReview")}
+            />
+          </label>
+          <label className="toggle-row">
+            <span>
+              <strong>Require authorized manager review before closing actions</strong>
+              <small>Technicians submit repairs to Awaiting verification; only Owner, Admin, or Manager can close.</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={workspace.settings.requireManagerClosureReview}
+              onChange={() => toggle("requireManagerClosureReview")}
             />
           </label>
         </div>
@@ -926,7 +1061,7 @@ export function SettingsView({
       <section className="panel detail-panel">
         <div className="panel-kicker">Audit trail</div>
         <h2>Recent workspace activity</h2>
-        <p className="panel-subcopy">Every upload, evidence decision, and remediation change is recorded here.</p>
+        <p className="panel-subcopy">Every inspection, upload, evidence decision, and action closure is recorded here.</p>
         <div className="audit-list">
           {workspace.auditLog.map((entry) => (
             <div className="audit-row" key={entry.id}>
