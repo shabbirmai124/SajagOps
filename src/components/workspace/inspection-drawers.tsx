@@ -46,7 +46,7 @@ export function AssetDetailDrawer({
 }) {
   return (
     <Drawer
-      kicker={`ASSET REGISTER · ${asset.identifier}`}
+      kicker={`Asset register · ${asset.identifier}`}
       title={asset.name}
       subtitle={`${siteName} · ${asset.building} · ${asset.floor}`}
       onClose={onClose}

@@ -26,7 +26,7 @@ export default async function ObligationsPage() {
     <main className="content-wrap">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">CONFIGURED MAINTENANCE</div>
+          <div className="eyebrow">Configured maintenance</div>
           <h1>Obligations</h1>
           <p className="page-subtitle">Schedules are customer and jurisdiction configured; intervals are not universal.</p>
         </div>
@@ -43,11 +43,11 @@ export default async function ObligationsPage() {
           <table>
             <thead>
               <tr>
-                <th>OBLIGATION</th>
-                <th>INTERVAL</th>
-                <th>DUE</th>
-                <th>STATUS</th>
-                <th>PROPERTY</th>
+                <th>Obligation</th>
+                <th>Interval</th>
+                <th>Due</th>
+                <th>Status</th>
+                <th>Property</th>
               </tr>
             </thead>
             <tbody>

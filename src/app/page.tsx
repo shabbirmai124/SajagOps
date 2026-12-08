@@ -1132,12 +1132,28 @@ export default function Home() {
     notify(`Evidence pack "${newPack.title}" generated.`);
   }
 
-  function handleExportPortfolioCsv() {
-    const header = ["Record Type", "ID", "Property", "Title / File", "Contractor", "Date / Due", "Status"];
+  function handleExportPortfolioCsv(siteId?: string) {
+    const scopeId = siteId && siteId !== "All" ? siteId : null;
+    const header = ["Record Type", "ID", "Site", "Title / File", "Owner / Contractor", "Date / Due", "Status"];
     const rows = [
-      ...activeWorkspace.obligations.map((o) => ["Obligation", o.id, o.property, o.type, o.contractor, o.dueDate, o.status]),
-      ...activeWorkspace.evidence.map((e) => ["Evidence", e.id, e.property, e.name, e.contractor, e.date, e.status]),
-      ...activeWorkspace.actions.map((a) => ["Action", a.id, a.property, a.title, a.contractor, a.targetDate, a.status]),
+      ...activeWorkspace.assets
+        .filter((a) => !scopeId || a.propertyId === scopeId)
+        .map((a) => {
+          const prop = activeWorkspace.properties.find((p) => p.id === a.propertyId);
+          return ["Asset", a.identifier, prop?.name || a.propertyId, a.name, `${a.building} / ${a.floor}`, a.lastServiced, a.status];
+        }),
+      ...activeWorkspace.inspections
+        .filter((i) => !scopeId || i.propertyId === scopeId)
+        .map((i) => ["Inspection", i.id, i.propertyName, `${i.assetCode} · ${i.templateName}`, i.inspectorName, i.completedAt || i.scheduledDate, i.overallResult]),
+      ...activeWorkspace.obligations
+        .filter((o) => !scopeId || o.propertyId === scopeId)
+        .map((o) => ["Obligation", o.id, o.property, o.type, o.contractor, o.dueDate, o.status]),
+      ...activeWorkspace.evidence
+        .filter((e) => !scopeId || e.propertyId === scopeId)
+        .map((e) => ["Evidence", e.id, e.property, e.name, e.contractor, e.date, e.status]),
+      ...activeWorkspace.actions
+        .filter((a) => !scopeId || a.propertyId === scopeId)
+        .map((a) => ["Action", a.id, a.property, a.title, a.contractor, a.targetDate, a.status]),
     ];
     const csv = [header, ...rows].map((r) => r.map((cell) => sanitizeCsvCell(cell)).join(",")).join("\n");
     downloadFile(`${activeWorkspace.name.toLowerCase().replace(/\s+/g, "-")}-assurance-report.csv`, csv, "text/csv;charset=utf-8");
@@ -1273,7 +1289,7 @@ export default function Home() {
             setUploadObligation(item);
             setShowUpload(true);
           }}
-          onExportCalendar={handleExportPortfolioCsv}
+          onExportCalendar={() => handleExportPortfolioCsv()}
         />
       );
     }
@@ -1788,6 +1804,13 @@ export default function Home() {
 
   return (
     <div className="app-shell">
+      {mobileNav && (
+        <div
+          className="sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileNav(false)}
+        />
+      )}
       <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
         <div className="brand">
           <span className="brand-mark">

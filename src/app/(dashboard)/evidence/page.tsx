@@ -19,7 +19,7 @@ export default async function EvidencePage() {
     <main className="content-wrap">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">DOCUMENT RECORDS</div>
+          <div className="eyebrow">Document records</div>
           <h1>Evidence inbox</h1>
           <p className="page-subtitle">Submitted records remain separate from reviewed evidence.</p>
         </div>
@@ -36,9 +36,9 @@ export default async function EvidencePage() {
           <table>
             <thead>
               <tr>
-                <th>ORIGINAL FILE</th>
-                <th>RECEIVED</th>
-                <th>STATUS</th>
+                <th>Original file</th>
+                <th>Received</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>

@@ -78,7 +78,7 @@ export default function RegisterPage() {
             required
             minLength={2}
             autoComplete="name"
-            placeholder="Alex Rivera"
+            placeholder="Farhana Yasmin"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -88,7 +88,7 @@ export default function RegisterPage() {
           <input
             required
             minLength={2}
-            placeholder="Skyline Estates Ltd"
+            placeholder="Meghna Knit Composite Ltd"
             value={org}
             onChange={(e) => setOrg(e.target.value)}
           />
@@ -111,7 +111,7 @@ export default function RegisterPage() {
             required
             type="email"
             autoComplete="email"
-            placeholder="alex@company.example"
+            placeholder="farhana@company.bd"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />

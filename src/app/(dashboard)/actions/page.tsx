@@ -26,7 +26,7 @@ export default async function ActionsPage() {
     <main className="content-wrap">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">FINDINGS AND REMEDIATION</div>
+          <div className="eyebrow">Findings &amp; remediation</div>
           <h1>Corrective actions</h1>
           <p className="page-subtitle">Keep each reported finding visible through assignment, work, and verification.</p>
         </div>
@@ -43,11 +43,11 @@ export default async function ActionsPage() {
           <table>
             <thead>
               <tr>
-                <th>FINDING / ACTION</th>
-                <th>PRIORITY</th>
-                <th>STATUS</th>
-                <th>TARGET DATE</th>
-                <th>PROPERTY</th>
+                <th>Finding / Action</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Target date</th>
+                <th>Property</th>
               </tr>
             </thead>
             <tbody>

@@ -21,7 +21,7 @@ export default async function PropertyDetail({ params }: { params: Promise<{ id:
   ]);
   return (
     <main className="content-wrap">
-      <div className="eyebrow">PROPERTY PROFILE</div>
+      <div className="eyebrow">Property profile</div>
       <h1>{property.name}</h1>
       <p className="page-subtitle">
         {property.address} · {property.jurisdiction}

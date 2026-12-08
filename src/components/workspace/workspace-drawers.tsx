@@ -203,7 +203,7 @@ export function EvidenceReviewDrawer({
 
   return (
     <Drawer
-      kicker={`EVIDENCE REVIEW · ${item.id}`}
+      kicker={`Evidence review · ${item.id}`}
       title={item.name}
       subtitle={`${item.property} · Submitted by ${item.contractor} · ${item.date}`}
       onClose={onClose}
@@ -361,7 +361,7 @@ export function PropertyDetailDrawer({
 
   return (
     <Drawer
-      kicker={`SITE PROFILE · ${property.id}`}
+      kicker={`Site profile · ${property.id}`}
       title={property.name}
       subtitle={`${property.type} · ${property.address} · ${property.jurisdiction}`}
       onClose={onClose}
@@ -546,7 +546,7 @@ export function ActionDetailDrawer({
 
   return (
     <Drawer
-      kicker={`CORRECTIVE ACTION · ${action.id}`}
+      kicker={`Corrective action · ${action.id}`}
       title={action.title}
       subtitle={`${action.property} · Assigned to ${action.contractor} · Target ${action.targetDate}`}
       onClose={onClose}
@@ -655,7 +655,7 @@ export function ContractorDetailDrawer({
 
   return (
     <Drawer
-      kicker={`CONTRACTOR PROFILE · ${contractor.id}`}
+      kicker={`Contractor profile · ${contractor.id}`}
       title={contractor.name}
       subtitle={`${contractor.categories.join(" · ")} · Contract expires ${contractor.contractExpiry}`}
       onClose={onClose}
@@ -824,7 +824,7 @@ export function AddContractorModal({
           onSubmit({
             name: name.trim(),
             email: email.trim(),
-            phone: phone.trim() || "+44 20 7946 0000",
+            phone: phone.trim() || "+880 1711-000000",
             categories: categories
               .split(",")
               .map((s) => s.trim())
@@ -837,16 +837,16 @@ export function AddContractorModal({
       >
         <label className="field-label">
           Company name
-          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sentinel Fire Ltd" />
+          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Surma Fire & Safety Engineers" />
         </label>
         <div className="form-grid-2">
           <label className="field-label">
             Submission email
-            <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="service@sentinel.example" />
+            <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="service@surmafire.bd" />
           </label>
           <label className="field-label">
             Contact phone
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+44 20 7946 0100" />
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+880 1711-000000" />
           </label>
         </div>
         <label className="field-label">

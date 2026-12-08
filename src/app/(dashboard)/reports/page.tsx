@@ -24,7 +24,7 @@ export default async function ReportsPage() {
     <main className="content-wrap">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">PORTFOLIO REPORTING</div>
+          <div className="eyebrow">Portfolio reporting</div>
           <h1>Reports</h1>
           <p className="page-subtitle">Operational record counts. These are not a legal compliance determination.</p>
         </div>

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap');
-
 :root {
   --ink: #0f172a;
   --ink-secondary: #334155;
@@ -35,11 +33,12 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: clip;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--ink);
   background: var(--canvas);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 14.5px;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -72,6 +71,14 @@ a:focus-visible {
   min-height: 100vh;
 }
 
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.44);
+  backdrop-filter: blur(2px);
+  z-index: 9;
+}
+
 /* Sidebar */
 .sidebar {
   width: 260px;
@@ -81,7 +88,7 @@ a:focus-visible {
   inset: 0 auto 0 0;
   display: flex;
   flex-direction: column;
-  z-index: 5;
+  z-index: 10;
 }
 
 .brand {
@@ -107,7 +114,7 @@ a:focus-visible {
 }
 
 .brand-name {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 800;
   font-size: 21px;
   letter-spacing: -0.03em;
@@ -546,7 +553,7 @@ a:focus-visible {
 }
 
 .notification-popover > strong {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 14px;
   color: var(--ink);
@@ -625,7 +632,7 @@ a:focus-visible {
 }
 
 .page-heading h1 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 28px;
   line-height: 1.2;
@@ -877,7 +884,7 @@ a:focus-visible {
 }
 
 .metric-value {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 32px;
   line-height: 1.1;
@@ -886,7 +893,7 @@ a:focus-visible {
 }
 
 .metric-total {
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-weight: 500;
   font-size: 16px;
   letter-spacing: 0;
@@ -989,7 +996,7 @@ a:focus-visible {
 }
 
 .panel-heading h2 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 17px;
   line-height: 1.3;
@@ -1029,7 +1036,7 @@ a:focus-visible {
 }
 
 .chart-summary strong {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 22px;
   color: var(--ink);
@@ -1141,7 +1148,8 @@ a:focus-visible {
 .chart-legend {
   display: flex;
   align-items: center;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 8px 18px;
   color: var(--ink-secondary);
   font-size: 12.5px;
   margin: 10px 0 0 34px;
@@ -1248,7 +1256,7 @@ a:focus-visible {
 }
 
 .attention-number {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 20px;
   margin-right: 4px;
@@ -1344,7 +1352,7 @@ a:focus-visible {
   border-radius: 6px;
   background: #f1f5f9;
   color: var(--ink-secondary);
-  font-family: 'DM Sans', sans-serif;
+  font-family: var(--font-sans), sans-serif;
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 0;
@@ -1462,12 +1470,12 @@ a:focus-visible {
 
 .table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  white-space: nowrap;
 }
 
 thead {
@@ -1479,9 +1487,10 @@ th {
   height: 40px;
   padding: 0 14px;
   color: #475569;
-  font-size: 11.5px;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  letter-spacing: 0.02em;
   font-weight: 600;
+  white-space: nowrap;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -1495,6 +1504,7 @@ th:last-child,
 td:last-child {
   padding-right: 22px;
   text-align: right;
+  white-space: nowrap;
 }
 
 td {
@@ -1503,6 +1513,7 @@ td {
   border-bottom: 1px solid var(--line-subtle);
   color: var(--ink-secondary);
   font-size: 13.5px;
+  vertical-align: middle;
 }
 
 tbody tr:last-child td {
@@ -1522,6 +1533,8 @@ tbody tr:last-child td {
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
+  white-space: normal;
+  line-height: 1.4;
 }
 
 .row-actions-group {
@@ -1688,7 +1701,7 @@ tbody tr:last-child td {
   border-radius: 7px;
   display: grid;
   place-items: center;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
   font-weight: 600;
   flex: 0 0 auto;
@@ -1772,7 +1785,7 @@ tbody tr:last-child td {
 /* Evidence Packs */
 .pack-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: 14px;
   padding: 0 22px 16px;
 }
@@ -1816,9 +1829,10 @@ tbody tr:last-child td {
 }
 
 .mono-meta {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
   color: var(--muted);
+  word-break: break-word;
 }
 
 .pack-actions {
@@ -1866,7 +1880,7 @@ tbody tr:last-child td {
 }
 
 .analytics-stat strong {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 26px;
   color: var(--ink);
@@ -1882,7 +1896,7 @@ tbody tr:last-child td {
 }
 
 .detail-panel h2 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 18px;
   margin: 0 0 6px;
@@ -2045,7 +2059,7 @@ tbody tr:last-child td {
 }
 
 .modal-header h2 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 19px;
   margin: 0;
@@ -2180,7 +2194,7 @@ tbody tr:last-child td {
 }
 
 .drawer-header h2 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 19px;
   margin: 0;
@@ -2217,7 +2231,7 @@ tbody tr:last-child td {
 }
 
 .drawer-section h3 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 15px;
   margin: 0;
@@ -2420,7 +2434,7 @@ tbody tr:last-child td {
 }
 
 .auth-brand b {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 800;
   font-size: 21px;
   color: var(--ink);
@@ -2431,7 +2445,7 @@ tbody tr:last-child td {
 }
 
 .auth-card h1 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 25px;
   letter-spacing: -0.02em;
@@ -2583,7 +2597,7 @@ tbody tr:last-child td {
 }
 
 .auth-personas-head h2 {
-  font-family: 'Manrope', sans-serif;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
   font-weight: 700;
   font-size: 18px;
   margin: 0;
@@ -2937,7 +2951,7 @@ tbody tr:last-child td {
   }
 }
 
-/* Responsive Breakpoints */
+/* Responsive Breakpoints: Desktop -> Tablet Landscape -> Tablet Portrait -> Phone */
 @media (max-width: 1200px) {
   .sidebar {
     width: 236px;
@@ -2961,15 +2975,20 @@ tbody tr:last-child td {
   }
 
   .main-grid {
-    grid-template-columns: minmax(0, 1.4fr) minmax(290px, 1fr);
+    grid-template-columns: 1fr;
+  }
+
+  .page-heading {
+    flex-wrap: wrap;
+    align-items: flex-start;
   }
 }
 
-@media (max-width: 920px) {
+@media (max-width: 1024px) {
   .sidebar {
-    width: 260px;
+    width: 272px;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     box-shadow: none;
   }
 
@@ -2981,6 +3000,8 @@ tbody tr:last-child td {
   .mobile-close,
   .mobile-menu {
     display: grid;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .mobile-close {
@@ -2999,15 +3020,94 @@ tbody tr:last-child td {
     padding: 22px 20px;
   }
 
-  .main-grid {
+  .user-trigger-meta {
+    display: none;
+  }
+
+  .report-two-col {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .panel-heading.work-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 18px 18px 12px;
+  }
+
+  .evidence-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .evidence-actions .search-box {
+    flex: 1 1 210px;
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .evidence-actions .compact-select {
+    flex: 1 1 170px;
+    min-height: 40px;
+  }
+
+  .portfolio-filter-strip {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inline-select {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 6px !important;
+  }
+
+  .inline-select select {
+    min-width: 0;
+    width: 100%;
+    height: 40px !important;
+  }
+
+  .calendar-note {
+    margin: 0 18px 14px;
+  }
+
+  .calendar-note .inline-filter {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .filter-bar,
+  .action-lifecycle,
+  .pack-grid,
+  .analytics-summary-grid {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 18px;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 18px;
+  }
+
+  .audit-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
 }
 
 @media (max-width: 640px) {
   .topbar {
-    height: 58px;
-    padding: 0 16px;
+    height: 56px;
+    padding: 0 14px;
   }
 
   .breadcrumbs {
@@ -3015,31 +3115,62 @@ tbody tr:last-child td {
     font-size: 13px;
   }
 
-  .breadcrumbs > span {
+  .breadcrumbs > span,
+  .breadcrumbs > svg:nth-of-type(1) {
     display: none;
   }
 
+  .notification-popover,
+  .user-popover {
+    position: fixed;
+    top: 62px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
   .content-wrap {
-    padding: 20px 16px;
+    padding: 16px 14px 20px;
   }
 
   .page-heading {
     align-items: flex-start;
     gap: 14px;
     flex-direction: column;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
 
   .page-heading h1 {
-    font-size: 24px;
+    font-size: 22px;
   }
 
   .heading-actions {
     width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .heading-actions .button {
-    flex: 1;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .heading-actions .button-primary {
+    grid-column: 1 / -1;
+  }
+
+  .scope-banner {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+
+  .scope-filter {
+    min-height: 38px;
   }
 
   .metrics-grid,
@@ -3050,9 +3181,105 @@ tbody tr:last-child td {
     grid-template-columns: 1fr;
   }
 
+  .activity-panel,
+  .attention-panel,
+  .detail-panel {
+    padding: 16px;
+  }
+
+  .chart-legend {
+    margin-left: 0;
+  }
+
   .work-panel table,
   .evidence-panel table {
-    min-width: 680px;
+    min-width: 600px;
+  }
+
+  .panel-bottom {
+    padding: 10px 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pack-card {
+    flex-direction: column;
+  }
+
+  .pack-actions {
+    flex-direction: row;
+    width: 100%;
+  }
+
+  .pack-actions .button {
+    flex: 1;
+    min-height: 40px;
+  }
+
+  .qr-tag-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .touch-choice,
+  .seg-btn,
+  .nav-item {
+    min-height: 42px;
+  }
+
+  .modal-backdrop {
+    padding: 0;
+    align-items: end;
+  }
+
+  .enterprise-modal,
+  .enterprise-modal.modal-lg {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .modal-header,
+  .drawer-header {
+    padding: 16px;
+  }
+
+  .modal-body,
+  .drawer-body {
+    padding: 16px;
+  }
+
+  .detail-drawer {
+    width: 100vw;
+    height: 100dvh;
+  }
+
+  .modal-footer-actions {
+    flex-wrap: wrap-reverse;
+  }
+
+  .modal-footer-actions .button {
+    flex: 1 1 130px;
+    min-height: 44px;
+  }
+
+  .auth-shell,
+  .auth-shell-split {
+    padding: 16px 14px;
+  }
+
+  .auth-card,
+  .auth-personas-card {
+    padding: 22px 18px;
+  }
+
+  .persona-row {
+    flex-wrap: wrap;
+  }
+
+  .persona-row .button {
+    width: 100%;
+    min-height: 40px;
   }
 
   .app-footer {

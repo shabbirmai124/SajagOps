@@ -55,7 +55,7 @@ export function QrCodeCard({
         )}
       </div>
       <div className="qr-tag-meta">
-        <span className="panel-kicker">ASSET QR TAG</span>
+        <span className="panel-kicker">Asset QR tag</span>
         <strong className="mono-meta">{assetCode}</strong>
         <small>{assetName}</small>
         <small>{siteName}</small>

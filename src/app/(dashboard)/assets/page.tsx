@@ -25,7 +25,7 @@ export default async function AssetsPage() {
     <main className="content-wrap">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">EQUIPMENT REGISTER</div>
+          <div className="eyebrow">Equipment register</div>
           <h1>Assets</h1>
           <p className="page-subtitle">Track equipment identity and history across your properties.</p>
         </div>
@@ -42,10 +42,10 @@ export default async function AssetsPage() {
           <table>
             <thead>
               <tr>
-                <th>ASSET</th>
-                <th>CATEGORY</th>
-                <th>IDENTIFIER</th>
-                <th>PROPERTY</th>
+                <th>Asset</th>
+                <th>Category</th>
+                <th>Identifier</th>
+                <th>Property</th>
               </tr>
             </thead>
             <tbody>

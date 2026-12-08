@@ -60,7 +60,7 @@ export async function GET(request: Request) {
         title: roleValue.charAt(0).toUpperCase() + roleValue.slice(1),
         organisationId: membership?.organisation_id || "",
         organisationName: "Cloud Workspace",
-        jurisdiction: "England",
+        jurisdiction: "Bangladesh",
         isTestAccount: false,
       };
 

@@ -16,7 +16,7 @@ export default async function PropertiesPage() {
     <main className="content-wrap">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">PROPERTY REGISTER</div>
+          <div className="eyebrow">Property register</div>
           <h1>Properties &amp; sites</h1>
           <p className="page-subtitle">Manage properties in your organisation workspace.</p>
         </div>
@@ -37,9 +37,9 @@ export default async function PropertiesPage() {
           <table>
             <thead>
               <tr>
-                <th>PROPERTY</th>
-                <th>TYPE</th>
-                <th>ADDRESS</th>
+                <th>Property</th>
+                <th>Type</th>
+                <th>Address</th>
               </tr>
             </thead>
             <tbody>

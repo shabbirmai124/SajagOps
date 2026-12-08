@@ -43,7 +43,10 @@ export function PropertiesView({
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("All");
 
-  const types = ["All", "Commercial office", "Mixed-use", "Warehouse", "Residential block", "Hospitality"];
+  const types = useMemo(() => {
+    const present = Array.from(new Set(workspace.properties.map((p) => p.type)));
+    return ["All", ...present];
+  }, [workspace.properties]);
 
   const filtered = useMemo(() => {
     return workspace.properties.filter((p) => {
@@ -647,7 +650,7 @@ export function AnalyticsView({
   onExportPortfolioCsv,
 }: {
   workspace: OrganisationWorkspace;
-  onExportPortfolioCsv: () => void;
+  onExportPortfolioCsv: (siteId?: string) => void;
 }) {
   const [siteFilter, setSiteFilter] = useState("All");
   const [rangeLabel, setRangeLabel] = useState("Q4 2026 (Current)");
@@ -724,7 +727,7 @@ export function AnalyticsView({
             <button type="button" className="button button-secondary button-small" onClick={() => window.print()}>
               Print / Save PDF
             </button>
-            <button type="button" className="button button-primary button-small" onClick={onExportPortfolioCsv}>
+            <button type="button" className="button button-primary button-small" onClick={() => onExportPortfolioCsv(siteFilter)}>
               <Download size={15} /> Export CSV
             </button>
           </div>

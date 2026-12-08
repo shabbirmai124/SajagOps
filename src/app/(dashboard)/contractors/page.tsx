@@ -19,7 +19,7 @@ export default async function ContractorsPage() {
     <main className="content-wrap">
       <div className="page-heading">
         <div>
-          <div className="eyebrow">SERVICE PROVIDERS</div>
+          <div className="eyebrow">Service providers</div>
           <h1>Contractors</h1>
           <p className="page-subtitle">External providers and their recorded service categories.</p>
         </div>
@@ -36,9 +36,9 @@ export default async function ContractorsPage() {
           <table>
             <thead>
               <tr>
-                <th>CONTRACTOR</th>
-                <th>EMAIL</th>
-                <th>SERVICE CATEGORIES</th>
+                <th>Contractor</th>
+                <th>Email</th>
+                <th>Service categories</th>
               </tr>
             </thead>
             <tbody>

@@ -20,7 +20,7 @@ export default async function EvidenceDetail({ params }: { params: Promise<{ id:
   const safeSignedUrl = isSafeHttpUrl(link?.signedUrl) ? link?.signedUrl : null;
   return (
     <main className="content-wrap">
-      <div className="eyebrow">EVIDENCE RECORD</div>
+      <div className="eyebrow">Evidence record</div>
       <h1>{e.original_filename}</h1>
       <p className="page-subtitle">
         Received {new Date(e.received_at).toLocaleString()} · {e.byte_size} bytes · SHA-256 {e.sha256}
